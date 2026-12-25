@@ -9,7 +9,8 @@
     "start": "electron .",
     "start:dev": "electron . --dev",
     "clean": "if exist dist rmdir /s /q dist",
-    "build": "electron-builder --win --x64",
+    "build": "electron-builder --win nsis --x64 --publish never",
+    "build:installer": "electron-builder --win nsis --x64 --publish never",
     "build:portable": "electron-builder --win portable",
     "rebuild": "npm run clean && npm run build",
     "rebuild:portable": "npm run clean && npm run build:portable",
@@ -30,6 +31,7 @@
       "output": "dist"
     },
     "win": {
+      "signAndEditExecutable": false,
       "target": [
         {
           "target": "nsis",
