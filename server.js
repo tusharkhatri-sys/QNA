@@ -1,6 +1,9 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { execFile } = require('child_process');
 const { createClient } = require('@supabase/supabase-js');
 
 const http = require('http');
@@ -11,11 +14,74 @@ const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json({ limit: '5mb' }));
+
+// --- SECURITY HEADERS ---
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-XSS-Protection', '1; mode=block');
+    next();
+});
+
+// --- IN-MEMORY RATE LIMITER (brute-force & abuse protection) ---
+function createRateLimiter({ windowMs, max, message }) {
+    const hits = new Map();
+    setInterval(() => {
+        const now = Date.now();
+        for (const [key, entry] of hits) {
+            if (now > entry.resetAt) hits.delete(key);
+        }
+    }, Math.min(windowMs, 60000)).unref?.();
+
+    return (req, res, next) => {
+        const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+        const now = Date.now();
+        let entry = hits.get(ip);
+        if (!entry || now > entry.resetAt) {
+            entry = { count: 0, resetAt: now + windowMs };
+            hits.set(ip, entry);
+        }
+        entry.count += 1;
+        if (entry.count > max) {
+            return res.status(429).json({
+                success: false,
+                message: message || 'Too many requests. Please wait a few minutes and try again.'
+            });
+        }
+        next();
+    };
+}
+
+const authLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 15,
+    message: 'Too many login/register attempts. Please try again in 15 minutes.'
+});
+
+const apiLimiter = createRateLimiter({
+    windowMs: 60 * 1000, // 1 minute
+    max: 120,
+    message: 'Rate limit exceeded. Please slow down.'
+});
+
+app.use('/api/', apiLimiter);
+app.use('/api/students/login', authLimiter);
+app.use('/api/students/register', authLimiter);
+
 app.use(express.static(path.join(__dirname, 'public')));
 
-const SUPABASE_URL = 'https://gxfojevrtvexfootbzjw.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd4Zm9qZXZydHZleGZvb3Riemp3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0NDg5MTMsImV4cCI6MjA5MzAyNDkxM30.0MP9rW4UdOYT3irbPqCjY352g8vr1b92zymXeqsnD8w';
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Load .env locally in Node 20.12+ / 24+ (Vercel injects env vars directly)
+if (typeof process.loadEnvFile === 'function') {
+    try { process.loadEnvFile(); } catch (_) {}
+}
+
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    console.warn('[WARN] SUPABASE_URL or SUPABASE_ANON_KEY is not set in environment variables.');
+}
+const supabase = createClient(SUPABASE_URL || '', SUPABASE_ANON_KEY || '');
 
 function escapeHTML(str) {
     if (typeof str !== 'string') return '';
@@ -203,97 +269,96 @@ app.post('/api/tests/:code/submit', async (req, res) => {
     }
 });
 
-// 6. Student Register
+// 6. Register Trainee (Admin Only — Reg No + DOB, no email/password)
 app.post('/api/students/register', async (req, res) => {
     try {
-        let { name, email, password } = req.body;
-        name = escapeHTML(String(name || '')).substring(0, 50);
-        // DO NOT escape email - it needs to match for lookups
-        email = String(email || '').substring(0, 100).trim().toLowerCase();
-        password = String(password || '').substring(0, 100);
+        let { name, regNo, dob, trade, session } = req.body;
+        name = escapeHTML(String(name || '')).trim().substring(0, 80);
+        regNo = String(regNo || '').trim().toUpperCase().replace(/[^A-Z0-9\-\/_]/g, '').substring(0, 40);
+        dob = String(dob || '').trim().substring(0, 20); // YYYY-MM-DD
+        trade = String(trade || 'CSA').trim().substring(0, 50);
 
-        if (!name || !email || !password) return res.status(400).json({ success: false, message: 'Missing fields' });
-        if (password.length < 6) return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
-
-        // Step 1: Check if already registered in our table
-        const { data: existing } = await supabase.from('students').select('id').eq('email', email).single();
-        if (existing) return res.status(400).json({ success: false, message: 'Email already registered' });
-
-        // Step 2: Use Supabase Auth for Gmail confirmation handling
-        const { data: authData, error: authError } = await supabase.auth.signUp({
-            email: email,
-            password: password
-        });
-
-        if (authError) return res.status(400).json({ success: false, message: authError.message });
-
-        // Step 3: Find active session to auto-assign
-        const { data: activeSession } = await supabase
-            .from('sessions')
-            .select('name, end_date')
-            .eq('is_active', true)
-            .single();
-
-        if (!activeSession) {
-            return res.status(400).json({ success: false, message: 'Registration is currently closed (No active session).' });
+        if (!name || !regNo || !dob) {
+            return res.status(400).json({ success: false, message: 'Name, Registration Number, and Date of Birth are required.' });
         }
 
-        // Check if session has ended based on date
-        const currentDate = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
-        if (activeSession.end_date && currentDate > activeSession.end_date) {
-            return res.status(400).json({ success: false, message: `Registration is closed. The session ${activeSession.name} has ended.` });
+        const key = regNo.toLowerCase();
+
+        // Check duplicate Registration Number
+        const { data: existing } = await supabase.from('students').select('id').eq('email', key).maybeSingle();
+        if (existing) {
+            return res.status(400).json({ success: false, message: `Registration Number "${regNo}" is already registered.` });
         }
 
-        // Step 4: Insert into custom students table
-        const newStudent = { 
-            name, 
-            email, 
-            password,
-            session: activeSession.name
+        // Resolve session
+        let assignedSession = session ? String(session).trim().substring(0, 50) : '';
+        if (!assignedSession) {
+            const { data: activeSession } = await supabase
+                .from('sessions')
+                .select('name')
+                .eq('is_active', true)
+                .maybeSingle();
+            assignedSession = activeSession?.name || '2026-2027';
+        }
+
+        const newStudent = {
+            name,
+            email: key,          // stored uniquely for lookup & test attempt tracking
+            password: dob,       // DOB stored as YYYY-MM-DD for quick verification
+            session: assignedSession,
+            metadata: { reg_no: regNo, dob, trade }
         };
-        const { data, error } = await supabase.from('students').insert([newStudent]).select().single();
 
+        const { data, error } = await supabase.from('students').insert([newStudent]).select().single();
         if (error) return res.status(500).json({ success: false, message: error.message });
 
-
-        res.json({ success: true, message: 'Registration successful! Please check your email inbox to confirm your account before logging in.' });
+        res.json({ success: true, student: data, message: 'Trainee registered successfully!' });
     } catch (e) {
         console.error('POST /api/students/register error:', e.message);
         res.status(500).json({ success: false, message: 'Server error during registration.' });
     }
 });
 
-// 7. Student Login
+// 7. Trainee Exam Entry (Reg No + DOB)
 app.post('/api/students/login', async (req, res) => {
     try {
-        let { email, password } = req.body;
-        email = String(email || '').trim().toLowerCase();
-        password = String(password || '');
+        const regNo = String(req.body.regNo || req.body.email || '').trim().toUpperCase().replace(/[^A-Z0-9\-\/_]/g, '').substring(0, 40);
+        const dob = String(req.body.dob || req.body.password || '').trim().substring(0, 20);
 
-        if (!email || !password) return res.status(400).json({ success: false, message: 'Email and password are required.' });
-
-        // Step 1: Use Supabase Auth to login
-        const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-            email: email,
-            password: password
-        });
-
-        if (authError) {
-            return res.status(401).json({ success: false, message: authError.message });
+        if (!regNo || !dob) {
+            return res.status(400).json({ success: false, message: 'Registration Number and Date of Birth are required.' });
         }
 
-        // Step 2: Fetch student details from our table
+        const key = regNo.toLowerCase();
         const { data, error } = await supabase.from('students')
-            .select('*')
-            .eq('email', email)
-            .single();
+            .select('id, name, email, password, session, metadata, created_at')
+            .eq('email', key)
+            .maybeSingle();
 
-        if (error || !data) return res.status(401).json({ success: false, message: 'Account details not found in database.' });
+        if (error || !data) {
+            return res.status(401).json({ success: false, message: 'Registration Number not found. Please contact your Admin.' });
+        }
 
-        res.json({ success: true, student: data });
+        const storedDob = (data.metadata && data.metadata.dob) || data.password || '';
+        if (storedDob !== dob) {
+            return res.status(401).json({ success: false, message: 'Date of Birth does not match this Registration Number.' });
+        }
+
+        res.json({
+            success: true,
+            student: {
+                id: data.id,
+                name: data.name,
+                regNo: (data.metadata && data.metadata.reg_no) || regNo,
+                email: data.email,
+                dob: storedDob,
+                trade: (data.metadata && data.metadata.trade) || 'CSA',
+                session: data.session
+            }
+        });
     } catch (e) {
         console.error('POST /api/students/login error:', e.message);
-        res.status(500).json({ success: false, message: 'Server error during login.' });
+        res.status(500).json({ success: false, message: 'Server error during exam entry.' });
     }
 });
 
@@ -547,6 +612,178 @@ Return the JSON array now:`;
     } catch (e) {
         console.error('POST /api/ocr/process error:', e.message);
         res.status(500).json({ success: false, message: 'Server error during AI processing.' });
+    }
+});
+
+// === PERMANENT QUESTION BANK API ===
+
+// Get all stored questions (optional ?topic= filter)
+app.get('/api/questions', async (req, res) => {
+    try {
+        let query = supabase.from('questions').select('*').order('created_at', { ascending: false });
+        if (req.query.topic) {
+            query = query.eq('topic', String(req.query.topic).trim());
+        }
+        const { data, error } = await query;
+        if (error) {
+            return res.status(500).json({ success: false, message: 'Database error: ' + error.message });
+        }
+        res.json({ success: true, count: (data || []).length, questions: data || [] });
+    } catch (e) {
+        console.error('GET /api/questions error:', e.message);
+        res.status(500).json({ success: false, message: 'Server error.' });
+    }
+});
+
+// Extract MCQ questions from uploaded PDF/DOCX/Image/TXT using free Python extractor
+app.post('/api/questions/extract', async (req, res) => {
+    let tmpPath = null;
+    try {
+        const { fileName, fileBase64, topic, lang } = req.body;
+        if (!fileName || !fileBase64) {
+            return res.status(400).json({ success: false, message: 'fileName and fileBase64 are required.' });
+        }
+
+        const ext = path.extname(String(fileName)).toLowerCase();
+        const allowed = new Set(['.pdf', '.docx', '.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tiff', '.txt']);
+        if (!allowed.has(ext)) {
+            return res.status(400).json({ success: false, message: `Unsupported file type: ${ext}` });
+        }
+
+        // If hosted on Render (or any external Python service), forward request there
+        if (process.env.PYTHON_EXTRACTOR_URL) {
+            const remoteUrl = process.env.PYTHON_EXTRACTOR_URL.replace(/\/+$/, '') + '/extract';
+            const remoteRes = await fetch(remoteUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fileName, fileBase64, topic, lang })
+            });
+            const remoteData = await remoteRes.json();
+            return res.status(remoteRes.status).json(remoteData);
+        }
+
+        const base64Data = String(fileBase64).includes(',') ? String(fileBase64).split(',')[1] : String(fileBase64);
+        const buffer = Buffer.from(base64Data, 'base64');
+        const safeName = `qna_extract_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
+        tmpPath = path.join(os.tmpdir(), safeName);
+        fs.writeFileSync(tmpPath, buffer);
+
+        const scriptPath = path.join(__dirname, 'python-extractor', 'extract_questions.py');
+        const args = [scriptPath, tmpPath, '--topic', String(topic || 'General').slice(0, 80), '--lang', String(lang || 'eng').slice(0, 20)];
+        const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
+
+        const output = await new Promise((resolve, reject) => {
+            execFile(pythonCmd, args, { timeout: 60000, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+                if (err) return reject(new Error(stdout || stderr || err.message));
+                resolve(stdout);
+            });
+        });
+
+        const parsed = JSON.parse(output);
+        if (!parsed.success) {
+            return res.status(400).json({ success: false, message: parsed.message || 'Extraction failed.' });
+        }
+        // Restore original filename on extracted questions
+        const questions = (parsed.questions || []).map(q => ({ ...q, source_file: path.basename(String(fileName)) }));
+        res.json({ success: true, count: questions.length, source_type: parsed.source_type, raw_text_preview: parsed.raw_text_preview, questions });
+    } catch (e) {
+        let msg = e.message || 'Extraction failed.';
+        try {
+            const j = JSON.parse(msg);
+            if (j.message) msg = j.message;
+        } catch (_) {}
+        console.error('POST /api/questions/extract error:', msg);
+        res.status(500).json({ success: false, message: msg });
+    } finally {
+        if (tmpPath && fs.existsSync(tmpPath)) {
+            try { fs.unlinkSync(tmpPath); } catch (_) {}
+        }
+    }
+});
+
+// Bulk save questions permanently into Supabase
+app.post('/api/questions/bulk', async (req, res) => {
+    try {
+        const { questions } = req.body;
+        if (!Array.isArray(questions) || questions.length === 0) {
+            return res.status(400).json({ success: false, message: 'Provide a non-empty questions array.' });
+        }
+
+        const rows = questions
+            .map(q => ({
+                topic: String(q.topic || 'General').trim().substring(0, 100),
+                difficulty: String(q.difficulty || 'medium').trim().toLowerCase(),
+                language: String(q.language || 'en').trim().substring(0, 10),
+                question_text: String(q.question_text || q.q || '').trim(),
+                option_a: String(q.option_a || q.a || '').trim(),
+                option_b: String(q.option_b || q.b || '').trim(),
+                option_c: String(q.option_c || q.c || '').trim(),
+                option_d: String(q.option_d || q.d || '').trim(),
+                correct_option: String(q.correct_option || q.correct || 'a').trim().toLowerCase().replace(/[^abcd]/g, '').slice(0, 1) || 'a',
+                source_file: q.source_file ? String(q.source_file).substring(0, 200) : null,
+                source_type: q.source_type ? String(q.source_type).substring(0, 20) : 'manual'
+            }))
+            .filter(r => r.question_text && r.option_a && r.option_b && r.option_c && r.option_d);
+
+        if (rows.length === 0) {
+            return res.status(400).json({ success: false, message: 'No valid questions found to save.' });
+        }
+
+        // Deduplicate against existing database questions AND within this batch
+        const normalizeQ = (text) => String(text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        const { data: existingRows } = await supabase.from('questions').select('question_text');
+        const seen = new Set((existingRows || []).map(r => normalizeQ(r.question_text)));
+
+        const uniqueRows = [];
+        let skippedDuplicates = 0;
+        for (const row of rows) {
+            const key = normalizeQ(row.question_text);
+            if (!key || seen.has(key)) {
+                skippedDuplicates++;
+                continue;
+            }
+            seen.add(key);
+            uniqueRows.push(row);
+        }
+
+        if (uniqueRows.length === 0) {
+            return res.json({
+                success: true,
+                inserted: 0,
+                skippedDuplicates,
+                questions: [],
+                message: `All ${skippedDuplicates} question(s) already exist in the Question Bank.`
+            });
+        }
+
+        const { data, error } = await supabase.from('questions').insert(uniqueRows).select();
+        if (error) {
+            return res.status(500).json({ success: false, message: 'Database error: ' + error.message });
+        }
+
+        res.json({
+            success: true,
+            inserted: (data || []).length,
+            skippedDuplicates,
+            questions: data || []
+        });
+    } catch (e) {
+        console.error('POST /api/questions/bulk error:', e.message);
+        res.status(500).json({ success: false, message: 'Server error.' });
+    }
+});
+
+// Delete a stored question by ID
+app.delete('/api/questions/:id', async (req, res) => {
+    try {
+        const { error } = await supabase.from('questions').delete().eq('id', req.params.id);
+        if (error) {
+            return res.status(500).json({ success: false, message: 'Database error: ' + error.message });
+        }
+        res.json({ success: true });
+    } catch (e) {
+        console.error('DELETE /api/questions/:id error:', e.message);
+        res.status(500).json({ success: false, message: 'Server error.' });
     }
 });
 

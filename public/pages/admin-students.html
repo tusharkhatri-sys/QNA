@@ -3,152 +3,246 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Examination Management Portal</title>
+    <title>Trainees | QNA CSA Admin - NSTI Chennai</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../style.css?v=5">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Inter', Arial, sans-serif; background-color: #F3F4F6; color: #111827; margin: 0; padding: 0; }
-        * { transition: none !important; animation: none !important; }
-        .border-navy { border-color: #1E3A8A; }
-        .bg-navy { background-color: #1E3A8A; }
-        .text-navy { color: #1E3A8A; }
-        .sidebar-link {
-            display: flex; align-items: center; gap: 12px; padding: 12px 16px;
-            color: #4B5563; font-weight: 500; border-bottom: 1px solid #E5E7EB; text-decoration: none;
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #f1f5f9;
+            color: #0f172a;
         }
-        .sidebar-link:hover, .sidebar-link.active {
-            background-color: #F9FAFB; color: #1E3A8A; border-left: 4px solid #1E3A8A; padding-left: 12px;
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 11px 14px;
+            border-radius: 12px;
+            color: #94a3b8;
+            font-size: 0.9rem;
+            font-weight: 500;
+            text-decoration: none;
+            transition: all 0.15s ease;
+        }
+        .nav-item:hover {
+            background: rgba(255, 255, 255, 0.06);
+            color: #f8fafc;
+        }
+        .nav-item.active {
+            background: linear-gradient(135deg, #2563eb, #4f46e5);
+            color: #ffffff;
+            box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
         }
     </style>
 </head>
-<body class="flex flex-col h-screen overflow-hidden">
+<body class="min-h-screen flex bg-slate-100">
 
-    <!-- Top Navbar -->
-    <header class="bg-navy text-white flex items-center justify-between px-6 py-3 border-b-4 border-yellow-500 z-10">
-        <div class="flex items-center gap-4">
-            <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-navy font-bold">NIC</div>
-            <div>
-                <h1 class="text-lg font-bold tracking-wide">COPA COMPUTER LAB</h1>
-                <div class="text-xs text-blue-200">EXAMINATION MANAGEMENT PORTAL</div>
+    <!-- Modern Dark Sidebar -->
+    <aside class="w-64 bg-slate-900 text-slate-100 flex flex-col shrink-0 hidden md:flex">
+        <div class="p-6 border-b border-slate-800">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center font-extrabold text-white shadow-lg shadow-blue-500/30">
+                    Q
+                </div>
+                <div>
+                    <h1 class="font-bold text-sm tracking-tight text-white">QNA CSA ADMIN</h1>
+                    <p class="text-[11px] text-slate-400">NSTI Chennai &bull; 2026-27</p>
+                </div>
             </div>
         </div>
-        <div class="flex items-center gap-4 text-sm font-medium">
-            <span>Admin Control Panel</span>
-            <button onclick="logout()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-1.5 rounded-sm border border-red-800">Logout</button>
+
+        <nav class="flex-1 p-4 space-y-1.5 overflow-y-auto">
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Overview</p>
+            <a href="admin-dashboard.html" class="nav-item">
+                <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard
+            </a>
+            <a href="admin-live.html" class="nav-item">
+                <i data-lucide="activity" class="w-4 h-4"></i> Live Tracking
+            </a>
+
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-5 mb-2">Management</p>
+            <a href="admin-questions.html" class="nav-item">
+                <i data-lucide="book-open" class="w-4 h-4"></i> Question Bank
+            </a>
+            <a href="admin-tests.html" class="nav-item">
+                <i data-lucide="clipboard-list" class="w-4 h-4"></i> Tests &amp; Sessions
+            </a>
+            <a href="admin-students.html" class="nav-item active">
+                <i data-lucide="users" class="w-4 h-4"></i> Trainees
+            </a>
+            <a href="admin-results.html" class="nav-item">
+                <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Results
+            </a>
+
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-5 mb-2">Portal</p>
+            <a href="landing.html" class="nav-item">
+                <i data-lucide="external-link" class="w-4 h-4"></i> View Public Site
+            </a>
+        </nav>
+
+        <div class="p-4 border-t border-slate-800 space-y-3">
+            <div class="px-3 py-2 rounded-xl bg-slate-800/70">
+                <p class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Signed In</p>
+                <p id="admin-email-badge" class="text-xs font-medium text-white truncate mt-0.5">Admin</p>
+            </div>
+            <button onclick="logout()" class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-600 text-red-300 hover:text-white text-sm font-semibold transition-colors">
+                <i data-lucide="log-out" class="w-4 h-4"></i> Sign Out
+            </button>
         </div>
-    </header>
+    </aside>
 
-    <div class="flex flex-1 overflow-hidden">
-        <!-- Sidebar Navigation -->
-        <aside class="w-64 bg-white border-r border-gray-200 flex flex-col overflow-y-auto">
-            <nav class="flex-1 mt-4">
-                <a href="admin-dashboard.html" class="sidebar-link "><i data-lucide="layout-dashboard" class="w-5 h-5"></i> Dashboard Home</a>
-                <a href="admin-live.html" class="sidebar-link"><i data-lucide="activity" class="w-5 h-5"></i> Live Tracking</a>
-                <a href="admin-tests.html" class="sidebar-link "><i data-lucide="server" class="w-5 h-5"></i> Test Sessions</a>
-                <a href="admin-students.html" class="sidebar-link active"><i data-lucide="users" class="w-5 h-5"></i> Student Management</a>
-                <a href="admin-results.html" class="sidebar-link"><i data-lucide="file-text" class="w-5 h-5"></i> Examination Results</a>
-            </nav>
-            <div class="p-4 border-t border-gray-200 text-xs text-gray-500 text-center">
-                System Version 2.0.1<br>Secured by Supabase
-            </div>
-        </aside>
-
-        <!-- Main Content Area -->
-        <main class="flex-1 overflow-y-auto bg-gray-50 p-8">
-        <header class="flex justify-between items-center mb-10">
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col min-w-0">
+        <!-- Top Header -->
+        <header class="bg-white border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-10">
             <div>
-                <h1 class="text-3xl font-black tracking-tight text-slate-900">Student Directory</h1>
-                <p class="text-slate-600 font-medium">Manage credentials and monitor registration.</p>
+                <h2 class="text-xl font-bold text-slate-900">Trainee Directory</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Register, manage, and organize Computer Software Applications trainees.</p>
             </div>
-            <div class="flex items-center gap-4">
-                <button onclick="document.getElementById('session-modal').classList.remove('hidden'); initSessionManager();" class="bg-blue-600 hover:bg-blue-500 transition-colors px-6 py-3 rounded-2xl font-bold flex items-center gap-2"><i data-lucide="calendar" class="w-5 h-5"></i> Manage Sessions</button>
+            <div class="flex items-center gap-2.5">
+                <button onclick="openRegisterModal()" class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition-colors">
+                    <i data-lucide="user-plus" class="w-4 h-4"></i> Register Trainee
+                </button>
+                <button onclick="document.getElementById('session-modal').classList.remove('hidden'); initSessionManager();" class="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
+                    <i data-lucide="calendar" class="w-4 h-4"></i> Sessions
+                </button>
+                <button onclick="logout()" class="md:hidden px-3 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold">Logout</button>
             </div>
         </header>
 
-        <!-- Search Table Card -->
-        <div class="bg-white border border-gray-200 shadow-sm rounded-[2.5rem] overflow-hidden">
-            <div class="p-8 border-b border-gray-200 flex gap-4">
+        <main class="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+            <!-- Filters Bar -->
+            <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
                 <div class="flex-1 relative">
-                    <i data-lucide="search" class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 w-5 h-5"></i>
-                    <input type="text" id="student-search" placeholder="Search by name, roll no or trade..." class="w-full bg-gray-50/50 border border-gray-200 rounded-xl py-3 pl-12 text-slate-900 outline-none">
+                    <i data-lucide="search" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4"></i>
+                    <input type="text" id="student-search" oninput="filterStudentsTable()" placeholder="Search by trainee name, reg. number, or trade..."
+                        class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none focus:border-blue-500 focus:bg-white transition-all">
                 </div>
-                <select id="session-filter" onchange="initStudentsList()" class="bg-gray-50/50 border border-gray-200 rounded-xl px-6 py-3 text-slate-900 outline-none">
+                <select id="session-filter" onchange="initStudentsList()" class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-700 font-medium outline-none focus:border-blue-500">
                     <option value="All">All Sessions</option>
                 </select>
-                <select class="bg-gray-50/50 border border-gray-200 rounded-xl px-6 py-3 text-slate-900 outline-none">
-                    <option>All Trades</option>
-                    <option>COPA</option>
-                    <option>Electrician</option>
-                </select>
+                <span id="student-count-badge" class="inline-flex items-center justify-center px-3.5 py-2.5 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold whitespace-nowrap">
+                    0 Trainees
+                </span>
             </div>
-            
-            <div class="overflow-x-auto">
-                <table class="w-full text-left">
-                    <thead>
-                        <tr class="text-[10px] font-black text-slate-500 uppercase tracking-widest border-b border-gray-200">
-                            <th class="px-8 py-6">Student Info</th>
-                            <th class="px-8 py-6">Trade</th>
-                            <th class="px-8 py-6">Reg. Year</th>
-                            <th class="px-8 py-6">Vault Password</th>
-                            <th class="px-8 py-6 text-right">Control</th>
-                        </tr>
-                    </thead>
-                    <tbody id="student-table-body" class="divide-y divide-white/5">
-                        <!-- Rows -->
-                    </tbody>
-                </table>
+
+            <!-- Table Card -->
+            <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+                                <th class="px-6 py-4">Trainee Name</th>
+                                <th class="px-6 py-4">Reg. Number</th>
+                                <th class="px-6 py-4">Date of Birth</th>
+                                <th class="px-6 py-4">Trade / Session</th>
+                                <th class="px-6 py-4 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="student-table-body" class="divide-y divide-slate-100">
+                            <tr><td colspan="5" class="px-6 py-10 text-center text-sm text-slate-400">Loading trainees...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
-        </div>
-    
         </main>
     </div>
 
-    <!-- Session Management Modal -->
-    <div id="session-modal" class="fixed inset-0 bg-gray-900/60 hidden z-[100] flex items-center justify-center p-6">
-        <div class="bg-white rounded-md w-full max-w-4xl flex flex-col border border-gray-300 shadow-xl">
-            <!-- Header -->
-            <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-                <h2 class="text-xl font-bold text-gray-900">Manage Examination Sessions</h2>
-                <button onclick="document.getElementById('session-modal').classList.add('hidden')" class="text-gray-400 hover:text-gray-900">
-                    <i data-lucide="x" class="w-6 h-6"></i>
+    <!-- Register Trainee Modal (Admin Only) -->
+    <div id="register-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-md border border-slate-200 shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900">Register New Trainee</h3>
+                    <p class="text-xs text-slate-500">NSTI Chennai &bull; Computer Software Applications</p>
+                </div>
+                <button onclick="closeRegisterModal()" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
-            
-            <!-- Content -->
-            <div class="p-6 flex flex-col md:flex-row gap-6 bg-white">
-                
-                <!-- Left Side: Add/Edit Session Form -->
-                <div class="w-full md:w-1/3 bg-gray-50 border border-gray-200 p-4 rounded-sm">
-                    <h3 id="session-form-title" class="font-bold text-gray-900 mb-4 pb-2 border-b border-gray-200">Create New Session</h3>
+
+            <form id="admin-register-form" onsubmit="adminRegisterStudent(event)" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Full Name</label>
+                    <input type="text" id="reg-name" required placeholder="e.g. Rahul Kumar"
+                        class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Registration Number</label>
+                    <input type="text" id="reg-number" required placeholder="e.g. CSA2026001" style="text-transform: uppercase;"
+                        class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-500 font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Date of Birth</label>
+                    <input type="date" id="reg-dob" required
+                        class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-500">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Trade</label>
+                        <input type="text" id="reg-trade" value="CSA" placeholder="CSA"
+                            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Session</label>
+                        <select id="reg-session" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-blue-500 bg-white">
+                            <option value="2026-2027">2026-2027</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div id="reg-error" class="hidden text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5"></div>
+
+                <div class="flex gap-2.5 pt-2">
+                    <button type="button" onclick="closeRegisterModal()" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-50">Cancel</button>
+                    <button type="submit" id="reg-submit-btn" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-sm disabled:opacity-60">Register</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Session Management Modal -->
+    <div id="session-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-4xl flex flex-col border border-slate-200 shadow-2xl overflow-hidden max-h-[90vh]">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+                <h2 class="text-lg font-bold text-slate-900">Manage Academic Sessions</h2>
+                <button onclick="document.getElementById('session-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 flex flex-col md:flex-row gap-6 bg-white overflow-y-auto">
+                <div class="w-full md:w-1/3 bg-slate-50 border border-slate-200 p-4 rounded-xl">
+                    <h3 id="session-form-title" class="font-bold text-slate-900 mb-4 pb-2 border-b border-slate-200 text-sm">Create New Session</h3>
                     <input type="hidden" id="edit-session-id" value="">
-                    
-                    <div class="space-y-4">
+
+                    <div class="space-y-3.5">
                         <div>
-                            <label class="block text-sm font-bold text-gray-700 mb-1">Session Name</label>
-                            <input type="text" id="new-session-name" placeholder="e.g. Term 1 - 2026" class="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-800">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Session Name</label>
+                            <input type="text" id="new-session-name" placeholder="e.g. 2026-2027" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500">
                         </div>
                         <div>
-                            <label class="block text-sm font-bold text-gray-700 mb-1">Start Date</label>
-                            <input type="date" id="new-session-start" class="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-800">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Start Date</label>
+                            <input type="date" id="new-session-start" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500">
                         </div>
                         <div>
-                            <label class="block text-sm font-bold text-gray-700 mb-1">End Date</label>
-                            <input type="date" id="new-session-end" class="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-800">
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">End Date</label>
+                            <input type="date" id="new-session-end" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-blue-500">
                         </div>
-                        <div class="pt-2 flex gap-2">
-                            <button id="session-submit-btn" onclick="submitSessionForm()" class="flex-1 bg-blue-800 hover:bg-blue-900 text-white font-bold py-2 px-4 rounded-sm text-sm">Create Session</button>
-                            <button id="session-cancel-btn" onclick="resetSessionForm()" class="hidden bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2 px-4 rounded-sm text-sm">Cancel</button>
+                        <div class="pt-1 flex gap-2">
+                            <button id="session-submit-btn" onclick="submitSessionForm()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg text-sm">Create Session</button>
+                            <button id="session-cancel-btn" onclick="resetSessionForm()" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold py-2 px-4 rounded-lg text-sm">Cancel</button>
                         </div>
                     </div>
                 </div>
 
-                <!-- Right Side: Existing Sessions Table -->
-                <div class="w-full md:w-2/3 border border-gray-200 rounded-sm overflow-hidden">
+                <div class="w-full md:w-2/3 border border-slate-200 rounded-xl overflow-hidden">
                     <table class="w-full text-left bg-white">
-                        <thead class="bg-gray-100 border-b border-gray-200 text-xs uppercase font-bold text-gray-600">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase font-bold text-slate-500">
                             <tr>
                                 <th class="p-3">Session Name</th>
                                 <th class="p-3">Timeline</th>
@@ -156,20 +250,19 @@
                                 <th class="p-3 text-right">Actions</th>
                             </tr>
                         </thead>
-                        <tbody id="session-table-body" class="divide-y divide-gray-100">
-                            <tr><td colspan="4" class="p-4 text-center text-slate-500">Loading sessions...</td></tr>
+                        <tbody id="session-table-body" class="divide-y divide-slate-100 text-sm">
+                            <tr><td colspan="4" class="p-4 text-center text-slate-400">Loading sessions...</td></tr>
                         </tbody>
                     </table>
                 </div>
             </div>
         </div>
     </div>
-    
-    <script src="../questions.js"></script>
+
     <script src="shared.js"></script>
     <script src="admin-core.js"></script>
     <script>
-        if(typeof lucide !== 'undefined') { lucide.createIcons(); }
+        lucide.createIcons();
     </script>
 </body>
 </html>

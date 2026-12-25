@@ -1,6 +1,6 @@
 // ===== SHARED CONFIG & UTILS =====
-const SUPABASE_URL = 'https://gxfojevrtvexfootbzjw.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd4Zm9qZXZydHZleGZvb3Riemp3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0NDg5MTMsImV4cCI6MjA5MzAyNDkxM30.0MP9rW4UdOYT3irbPqCjY352g8vr1b92zymXeqsnD8w';
+const SUPABASE_URL = 'https://gtyxcfvkmiexhgupfnlg.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd0eXhjZnZrbWlleGhndXBmbmxnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxNjg1MjgsImV4cCI6MjExMzc0NDUyOH0.vuFcKq8TlSAyJ1ZUUd3om1HWGbE9XwapNkpWAjHoR2o';
 
 // ─── Capacitor-Aware Persistent Storage for Supabase Auth ───
 // window.localStorage is wiped by Android when process is killed.
@@ -103,7 +103,17 @@ function getLoggedInStudent() {
 
 
 // Global Dynamic Session State
-let GLOBAL_ACTIVE_SESSION = '2025-2026';
+let GLOBAL_ACTIVE_SESSION = '2026-2027';
+
+// Authorized Admin User IDs
+const ADMIN_USER_IDS = [
+    '90845cf3-56cf-4455-bc9c-11a5bfb36d17'
+];
+
+function isAuthorizedAdmin(user) {
+    if (!user || !user.id) return false;
+    return ADMIN_USER_IDS.includes(user.id) || (user.app_metadata && user.app_metadata.role === 'admin');
+}
 
 // Get the current cached active session (synchronous fallback)
 function getCurrentSession() {

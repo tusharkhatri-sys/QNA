@@ -2,72 +2,189 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:;">
-    <title>App Controller - QNA</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Exam Entry | QNA CSA - NSTI Chennai</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background:
+                radial-gradient(circle at 20% 20%, rgba(59, 130, 246, 0.2), transparent 45%),
+                radial-gradient(circle at 80% 80%, rgba(99, 102, 241, 0.16), transparent 45%),
+                #0a0f1c;
+            color: #f8fafc;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .card {
+            width: 100%;
+            max-width: 430px;
+            background: rgba(17, 24, 39, 0.85);
+            backdrop-filter: blur(18px);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            border-radius: 24px;
+            padding: 36px 30px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        }
+        .badge {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #3b82f6, #6366f1);
+            display: grid;
+            place-items: center;
+            margin: 0 auto 16px;
+            font-size: 1.4rem;
+            font-weight: 800;
+            color: #fff;
+            box-shadow: 0 10px 26px rgba(59, 130, 246, 0.35);
+        }
+        h1 { text-align: center; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+        .sub { text-align: center; color: #94a3b8; font-size: 0.88rem; margin: 6px 0 26px; line-height: 1.5; }
+        label {
+            display: block;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #cbd5e1;
+            margin-bottom: 7px;
+        }
+        .field { margin-bottom: 18px; }
+        input {
+            width: 100%;
+            padding: 13px 14px;
+            border-radius: 12px;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            background: rgba(15, 23, 42, 0.85);
+            color: #f8fafc;
+            font-size: 0.95rem;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        input:focus {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+        }
+        #entry-regno, #entry-code { text-transform: uppercase; font-family: ui-monospace, SFMono-Regular, monospace; letter-spacing: 0.04em; }
+        .err {
+            display: none;
+            margin-bottom: 14px;
+            padding: 11px 14px;
+            border-radius: 10px;
+            background: rgba(239, 68, 68, 0.14);
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            color: #fca5a5;
+            font-size: 0.85rem;
+            text-align: center;
+        }
+        button {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #2563eb, #4f46e5);
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.95rem;
+            cursor: pointer;
+            box-shadow: 0 10px 24px rgba(37, 99, 235, 0.35);
+            transition: opacity 0.2s ease, transform 0.15s ease;
+        }
+        button:hover { opacity: 0.95; transform: translateY(-1px); }
+        button:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+        .footer-links {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 22px;
+            font-size: 0.82rem;
+            color: #94a3b8;
+        }
+        .footer-links a { color: #93c5fd; text-decoration: none; }
+        .footer-links a:hover { text-decoration: underline; }
+    </style>
 </head>
-<body class="bg-gray-50 text-gray-900 font-sans min-h-screen flex items-center justify-center p-4">
-    <div class="bg-white border border-gray-300 w-full max-w-lg rounded-md shadow-2xl p-8 relative overflow-hidden">
-        
-        <!-- Header -->
-        <div class="text-center mb-8 border-b border-gray-200 pb-6">
-            <h2 id="form-title" class="text-2xl font-black tracking-tight text-gray-900 uppercase">Trainee Verification</h2>
-            <p id="form-subtitle" class="text-sm font-medium text-gray-500 mt-2">Secure access restricted to authorized candidates</p>
-        </div>
-        
-        <!-- LOGIN SECTION -->
-        <div id="login-section" class="block">
-            <div id="login-alert" class="hidden mb-6 p-3 rounded-md text-sm font-bold"></div>
+<body>
+    <div class="card">
+        <div class="badge">Q</div>
+        <h1>Exam Entry</h1>
+        <p class="sub">Computer Software Applications &bull; NSTI Chennai<br>Enter your Registration Number &amp; Date of Birth</p>
 
-            <form id="login-form" class="space-y-5">
-                <div>
-                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Registered Email</label>
-                    <input type="email" id="login-email" required class="w-full bg-gray-50 border border-gray-300 rounded-md p-3 text-gray-900 font-medium outline-none focus:border-blue-800 focus:ring-1 focus:ring-blue-800 transition-all" placeholder="Enter your registered email">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Security Password</label>
-                    <input type="password" id="login-password" required class="w-full bg-gray-50 border border-gray-300 rounded-md p-3 text-gray-900 font-medium outline-none focus:border-blue-800 focus:ring-1 focus:ring-blue-800 transition-all" placeholder="Enter your password">
-                </div>
-                <button type="submit" id="login-btn" class="w-full bg-blue-800 hover:bg-blue-900 text-white font-bold py-3.5 rounded-md mt-8 transition-colors shadow-sm uppercase tracking-wider text-sm">
-                    Authorize & Open Dashboard
-                </button>
-            </form>
-            
-            <div class="mt-4 text-center">
-                <p class="text-xs font-medium text-gray-600">New Trainee? <a href="student-register.html" class="text-blue-700 font-bold hover:underline">Register Here</a></p>
+        <form id="exam-entry-form">
+            <div class="field">
+                <label for="entry-regno">Registration Number</label>
+                <input type="text" id="entry-regno" required placeholder="e.g. CSA2026001" autocomplete="off">
             </div>
-            
-            <button class="w-full mt-4 text-xs font-bold text-red-600 hover:text-red-800 py-2" id="exit-app-btn" onclick="exitSafeBrowser()">
-                Exit Safe Browser
-            </button>
-        </div>
+            <div class="field">
+                <label for="entry-dob">Date of Birth</label>
+                <input type="date" id="entry-dob" required>
+            </div>
+            <div class="field">
+                <label for="entry-code">Test Code (Optional — leave blank for Portal)</label>
+                <input type="text" id="entry-code" maxlength="10" placeholder="e.g. A1B2C3" autocomplete="off">
+            </div>
 
-    </div>
+            <div id="entry-error" class="err"></div>
 
-    <!-- Resend Activation Modal -->
-    <div id="resend-modal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-md p-6 max-w-sm w-full text-center shadow-2xl">
-            <div class="flex justify-center mb-4 text-amber-500">
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-                    <line x1="12" y1="9" x2="12" y2="13"></line>
-                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
-                </svg>
-            </div>
-            <h3 class="text-xl font-bold text-gray-900 mb-2">Email Not Verified</h3>
-            <p class="text-sm text-gray-600 mb-6">It looks like you haven't confirmed your email address. Would you like us to send a new activation link to <strong id="resend-email-display" class="text-blue-700 break-all"></strong>?</p>
-            <div class="flex flex-col gap-3">
-                <button id="send-new-link-btn" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-md transition-colors shadow-sm uppercase tracking-wider text-sm">Send New Link</button>
-                <button onclick="closeResendModal()" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-3 rounded-md transition-colors uppercase tracking-wider text-sm">Cancel</button>
-            </div>
+            <button type="submit" id="entry-btn">Enter Exam Portal &rarr;</button>
+        </form>
+
+        <div class="footer-links">
+            <a href="landing.html">&larr; Back to Home</a>
+            <a href="student-result.html">View Results</a>
         </div>
     </div>
 
-    <!-- Supabase Core and Logic -->
-    <script src="shared.js"></script>
-    <script src="student-auth.js"></script>
+    <script>
+        document.getElementById('exam-entry-form').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const regNo = document.getElementById('entry-regno').value.trim().toUpperCase();
+            const dob = document.getElementById('entry-dob').value.trim();
+            const testCode = document.getElementById('entry-code').value.trim().toUpperCase();
+            const errBox = document.getElementById('entry-error');
+            const btn = document.getElementById('entry-btn');
+
+            errBox.style.display = 'none';
+            btn.disabled = true;
+            btn.textContent = 'Verifying...';
+
+            try {
+                const res = await fetch('/api/students/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ regNo, dob })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    errBox.textContent = data.message || 'Invalid Registration Number or Date of Birth.';
+                    errBox.style.display = 'block';
+                    btn.disabled = false;
+                    btn.textContent = 'Enter Exam Portal →';
+                    return;
+                }
+
+                // Store trainee session for exam joining
+                localStorage.setItem('loggedInStudent', JSON.stringify(data.student));
+                if (testCode) {
+                    window.location.href = `quiz.html?code=${encodeURIComponent(testCode)}`;
+                } else {
+                    window.location.href = 'student-dashboard.html';
+                }
+            } catch (err) {
+                errBox.textContent = 'Network error. Please try again.';
+                errBox.style.display = 'block';
+                btn.disabled = false;
+                btn.textContent = 'Enter Exam Portal →';
+            }
+        });
+    </script>
 </body>
 </html>

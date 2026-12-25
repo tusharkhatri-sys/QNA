@@ -3,44 +3,117 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>QNA Admin | Secure Login</title>
+    <title>QNA CSA Admin | Secure Login</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         body { background: #0f172a; font-family: 'Inter', sans-serif; }
-        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .glass { background: rgba(30, 41, 59, 0.72); backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.1); }
     </style>
 </head>
-<body class="h-screen flex items-center justify-center p-6">
-    <div class="w-full max-w-md glass p-10 rounded-[2.5rem] shadow-2xl text-center space-y-8 animate-in fade-in zoom-in duration-500">
+<body class="min-h-screen flex items-center justify-center p-6">
+    <div class="w-full max-w-md glass p-10 rounded-[2.5rem] shadow-2xl text-center space-y-7">
         <div class="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-blue-600/30">
             <i data-lucide="shield-lock" class="text-white w-8 h-8"></i>
         </div>
         <div>
-            <h1 class="text-2xl font-black text-white tracking-tight">QNA COPA ADMIN</h1>
-            <p class="text-slate-400 text-sm mt-2 font-medium">Enter your credentials to access the console</p>
+            <h1 class="text-2xl font-black text-white tracking-tight">QNA CSA ADMIN</h1>
+            <p class="text-slate-400 text-sm mt-2 font-medium">NSTI Chennai &bull; Sign in to access the console</p>
         </div>
-        <div class="space-y-4">
+
+        <form id="admin-login-form" class="space-y-4 text-left">
             <div class="relative group">
-                <i data-lucide="key-round" class="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 group-focus-within:text-blue-500 transition-colors"></i>
-                <input type="password" id="admin-pass" placeholder="Admin Password" class="w-full bg-slate-800/50 border border-slate-700 rounded-2xl py-4 pl-14 pr-6 text-white outline-none focus:border-blue-500 transition-all">
+                <i data-lucide="mail" class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 group-focus-within:text-blue-500 transition-colors"></i>
+                <input type="email" id="admin-email" required autocomplete="email" placeholder="Admin Email"
+                    class="w-full bg-slate-800/50 border border-slate-700 rounded-2xl py-4 pl-12 pr-4 text-white outline-none focus:border-blue-500 transition-all">
             </div>
-            <button onclick="handleLogin()" class="w-full py-4 bg-blue-600 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/20 hover:bg-blue-700 hover:scale-[1.02] transition-all">SIGN IN</button>
+            <div class="relative group">
+                <i data-lucide="key-round" class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 group-focus-within:text-blue-500 transition-colors"></i>
+                <input type="password" id="admin-pass" required autocomplete="current-password" placeholder="Password"
+                    class="w-full bg-slate-800/50 border border-slate-700 rounded-2xl py-4 pl-12 pr-4 text-white outline-none focus:border-blue-500 transition-all">
+            </div>
+
+            <div id="login-error" class="hidden text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3 text-center"></div>
+
+            <button type="submit" id="login-btn"
+                class="w-full py-4 bg-blue-600 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/20 hover:bg-blue-700 transition-all disabled:opacity-60 disabled:cursor-not-allowed">
+                SIGN IN
+            </button>
+        </form>
+
+        <div class="flex items-center justify-between text-xs text-slate-500 pt-1">
+            <a href="landing.html" class="hover:text-slate-300 transition-colors">&larr; Back to Home</a>
+            <span class="uppercase tracking-widest font-bold text-[10px]">Secure Session</span>
         </div>
-        <p class="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Protocol v3.0 | Secure Session</p>
     </div>
 
+    <script src="shared.js"></script>
     <script>
-        function handleLogin() {
-            const pass = document.getElementById('admin-pass').value;
-            if (pass === 'ITI@345001') {
-                localStorage.setItem('admin_auth', 'true');
-                window.location.href = 'admin-dashboard.html';
-            } else {
-                alert('Invalid Password');
-            }
-        }
         lucide.createIcons();
+
+        // Redirect immediately if already authenticated with Supabase
+        (async function checkExistingSession() {
+            try {
+                const { data: { session } } = await supabaseClient.auth.getSession();
+                if (session && session.user) {
+                    localStorage.setItem('admin_auth', 'true');
+                    localStorage.setItem('admin_email', session.user.email || '');
+                    window.location.href = 'admin-dashboard.html';
+                }
+            } catch (e) {
+                console.warn('Session check failed:', e);
+            }
+        })();
+
+        document.getElementById('admin-login-form').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const email = document.getElementById('admin-email').value.trim();
+            const password = document.getElementById('admin-pass').value;
+            const errBox = document.getElementById('login-error');
+            const btn = document.getElementById('login-btn');
+
+            errBox.classList.add('hidden');
+            btn.disabled = true;
+            btn.textContent = 'SIGNING IN...';
+
+            try {
+                const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+                if (error) {
+                    const msg = (error.message || '').toLowerCase();
+                    if (msg.includes('not confirmed')) {
+                        errBox.textContent = 'Account not confirmed yet. Please confirm this user first.';
+                    } else if (msg.includes('invalid login')) {
+                        errBox.textContent = 'Invalid email or password. Make sure the admin account exists.';
+                    } else {
+                        errBox.textContent = 'Unable to sign in. Please check your credentials.';
+                    }
+                    errBox.classList.remove('hidden');
+                    btn.disabled = false;
+                    btn.textContent = 'SIGN IN';
+                    return;
+                }
+
+                if (data && data.session) {
+                    if (typeof isAuthorizedAdmin === 'function' && !isAuthorizedAdmin(data.user)) {
+                        await supabaseClient.auth.signOut();
+                        errBox.textContent = 'Access denied. This account is not an authorized admin.';
+                        errBox.classList.remove('hidden');
+                        btn.disabled = false;
+                        btn.textContent = 'SIGN IN';
+                        return;
+                    }
+                    localStorage.setItem('admin_auth', 'true');
+                    localStorage.setItem('admin_email', data.user?.email || email);
+                    window.location.href = 'admin-dashboard.html';
+                }
+            } catch (err) {
+                errBox.textContent = 'Network error. Please try again.';
+                errBox.classList.remove('hidden');
+                btn.disabled = false;
+                btn.textContent = 'SIGN IN';
+            }
+        });
     </script>
 </body>
 </html>

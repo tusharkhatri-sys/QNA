@@ -3,142 +3,275 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Examination Management Portal</title>
+    <title>Admin Dashboard | QNA CSA - NSTI Chennai</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../style.css?v=5">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Inter', Arial, sans-serif; background-color: #F3F4F6; color: #111827; margin: 0; padding: 0; }
-        /* Override all animations */
-        * { transition: none !important; animation: none !important; }
-        .border-navy { border-color: #1E3A8A; }
-        .bg-navy { background-color: #1E3A8A; }
-        .text-navy { color: #1E3A8A; }
-        .metric-card {
-            background-color: #FFFFFF;
-            border: 1px solid #E5E7EB;
-            border-left: 4px solid #1E3A8A;
-            padding: 20px;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
-            border-radius: 2px;
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #f1f5f9;
+            color: #0f172a;
         }
-        .metric-title { font-size: 0.875rem; font-weight: 600; color: #4B5563; text-transform: uppercase; letter-spacing: 0.05em; }
-        .metric-value { font-size: 1.875rem; font-weight: 700; color: #111827; margin-top: 8px; }
-        
-        /* Sidebar Styling */
-        .sidebar-link {
+        .nav-item {
             display: flex;
             align-items: center;
             gap: 12px;
-            padding: 12px 16px;
-            color: #4B5563;
+            padding: 11px 14px;
+            border-radius: 12px;
+            color: #94a3b8;
+            font-size: 0.9rem;
             font-weight: 500;
-            border-bottom: 1px solid #E5E7EB;
             text-decoration: none;
+            transition: all 0.15s ease;
         }
-        .sidebar-link:hover, .sidebar-link.active {
-            background-color: #F9FAFB;
-            color: #1E3A8A;
-            border-left: 4px solid #1E3A8A;
-            padding-left: 12px;
+        .nav-item:hover {
+            background: rgba(255, 255, 255, 0.06);
+            color: #f8fafc;
+        }
+        .nav-item.active {
+            background: linear-gradient(135deg, #2563eb, #4f46e5);
+            color: #ffffff;
+            box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
+        }
+        .stat-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+        }
+        .quick-card {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 16px;
+            text-decoration: none;
+            color: inherit;
+            transition: all 0.15s ease;
+        }
+        .quick-card:hover {
+            border-color: #3b82f6;
+            background: #f8fafc;
+            transform: translateY(-2px);
         }
     </style>
 </head>
-<body class="flex flex-col h-screen overflow-hidden">
+<body class="min-h-screen flex bg-slate-100">
 
-    <!-- Top Navbar -->
-    <header class="bg-navy text-white flex items-center justify-between px-6 py-3 border-b-4 border-yellow-500 z-10">
-        <div class="flex items-center gap-4">
-            <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-navy font-bold">NIC</div>
+    <!-- Modern Dark Sidebar -->
+    <aside class="w-64 bg-slate-900 text-slate-100 flex flex-col shrink-0 hidden md:flex">
+        <div class="p-6 border-b border-slate-800">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center font-extrabold text-white shadow-lg shadow-blue-500/30">
+                    Q
+                </div>
+                <div>
+                    <h1 class="font-bold text-sm tracking-tight text-white">QNA CSA ADMIN</h1>
+                    <p class="text-[11px] text-slate-400">NSTI Chennai &bull; 2026-27</p>
+                </div>
+            </div>
+        </div>
+
+        <nav class="flex-1 p-4 space-y-1.5 overflow-y-auto">
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Overview</p>
+            <a href="admin-dashboard.html" class="nav-item active">
+                <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard
+            </a>
+            <a href="admin-live.html" class="nav-item">
+                <i data-lucide="activity" class="w-4 h-4"></i> Live Tracking
+            </a>
+
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-5 mb-2">Management</p>
+            <a href="admin-questions.html" class="nav-item">
+                <i data-lucide="book-open" class="w-4 h-4"></i> Question Bank
+            </a>
+            <a href="admin-tests.html" class="nav-item">
+                <i data-lucide="clipboard-list" class="w-4 h-4"></i> Tests &amp; Sessions
+            </a>
+            <a href="admin-students.html" class="nav-item">
+                <i data-lucide="users" class="w-4 h-4"></i> Trainees
+            </a>
+            <a href="admin-results.html" class="nav-item">
+                <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Results
+            </a>
+
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-5 mb-2">Portal</p>
+            <a href="landing.html" class="nav-item">
+                <i data-lucide="external-link" class="w-4 h-4"></i> View Public Site
+            </a>
+        </nav>
+
+        <div class="p-4 border-t border-slate-800 space-y-3">
+            <div class="px-3 py-2 rounded-xl bg-slate-800/70">
+                <p class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Signed In</p>
+                <p id="admin-email-badge" class="text-xs font-medium text-white truncate mt-0.5">Admin</p>
+            </div>
+            <button onclick="logout()" class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-600 text-red-300 hover:text-white text-sm font-semibold transition-colors">
+                <i data-lucide="log-out" class="w-4 h-4"></i> Sign Out
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col min-w-0">
+        <!-- Mobile Topbar -->
+        <header class="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-10">
             <div>
-                <h1 class="text-lg font-bold tracking-wide">COPA COMPUTER LAB</h1>
-                <div class="text-xs text-blue-200">EXAMINATION MANAGEMENT PORTAL</div>
+                <h2 class="text-xl font-bold text-slate-900">Dashboard Overview</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Computer Software Applications &bull; NSTI Chennai &bull; Session 2026-27</p>
             </div>
-        </div>
-        <div class="flex items-center gap-4 text-sm font-medium">
-            <span>Admin Control Panel</span>
-            <button onclick="logout()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-1.5 rounded-sm border border-red-800">Logout</button>
-        </div>
-    </header>
-
-    <div class="flex flex-1 overflow-hidden">
-        <!-- Sidebar Navigation -->
-        <aside class="w-64 bg-white border-r border-gray-200 flex flex-col overflow-y-auto">
-            <nav class="flex-1 mt-4">
-                <a href="admin-dashboard.html" class="sidebar-link active"><i data-lucide="layout-dashboard" class="w-5 h-5"></i> Dashboard Home</a>
-                <a href="admin-live.html" class="sidebar-link"><i data-lucide="activity" class="w-5 h-5"></i> Live Tracking</a>
-                <a href="admin-tests.html" class="sidebar-link"><i data-lucide="server" class="w-5 h-5"></i> Test Sessions</a>
-                <a href="admin-students.html" class="sidebar-link"><i data-lucide="users" class="w-5 h-5"></i> Student Management</a>
-                <a href="admin-results.html" class="sidebar-link"><i data-lucide="file-text" class="w-5 h-5"></i> Examination Results</a>
-            </nav>
-            <div class="p-4 border-t border-gray-200 text-xs text-gray-500 text-center">
-                System Version 2.0.1<br>Secured by Supabase
+            <div class="flex items-center gap-3">
+                <span id="current-session-badge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold">
+                    Session 2026-27
+                </span>
+                <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span> System Online
+                </span>
+                <button onclick="logout()" class="md:hidden px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold">Logout</button>
             </div>
-        </aside>
+        </header>
 
-        <!-- Main Content Area -->
-        <main class="flex-1 overflow-y-auto bg-gray-50 p-8">
-            <div class="mb-8 border-b border-gray-200 pb-4">
-                <h2 class="text-2xl font-bold text-gray-900">Dashboard Overview</h2>
-                <p class="text-sm text-gray-500">Real-time telemetry and system status.</p>
-            </div>
-
-            <!-- 4-Column Live Statistics Grid -->
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
-                <!-- Metric 1 -->
-                <div class="metric-card">
-                    <div class="flex justify-between items-start">
-                        <div class="metric-title">Total Registered Trainees</div>
-                        <i data-lucide="users" class="w-5 h-5 text-gray-400"></i>
+        <main class="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-8">
+            <!-- 4-Column Live Stats -->
+            <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+                <div class="stat-card">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Registered Trainees</span>
+                        <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                            <i data-lucide="users" class="w-4 h-4"></i>
+                        </div>
                     </div>
-                    <div class="metric-value" id="stat-students">--</div>
-                </div>
-                
-                <!-- Metric 2 -->
-                <div class="metric-card" style="border-left-color: #059669;">
-                    <div class="flex justify-between items-start">
-                        <div class="metric-title">Total Questions</div>
-                        <i data-lucide="book-open" class="w-5 h-5 text-green-600"></i>
-                    </div>
-                    <div class="metric-value" id="stat-questions">--</div>
+                    <div id="stat-students" class="text-3xl font-extrabold text-slate-900 mt-3">--</div>
+                    <p class="text-xs text-slate-400 mt-1">Live count from database</p>
                 </div>
 
-                <!-- Metric 3 -->
-                <div class="metric-card" style="border-left-color: #D97706;">
-                    <div class="flex justify-between items-start">
-                        <div class="metric-title">Live Active Tests</div>
-                        <i data-lucide="activity" class="w-5 h-5 text-yellow-600"></i>
+                <div class="stat-card">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Question Bank</span>
+                        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                            <i data-lucide="book-open" class="w-4 h-4"></i>
+                        </div>
                     </div>
-                    <div class="metric-value" id="stat-live">--</div>
+                    <div id="stat-questions" class="text-3xl font-extrabold text-slate-900 mt-3">--</div>
+                    <p class="text-xs text-slate-400 mt-1">Saved questions in bank</p>
                 </div>
 
-                <!-- Metric 4 -->
-                <div class="metric-card" style="border-left-color: #1E3A8A;">
-                    <div class="flex justify-between items-start">
-                        <div class="metric-title">Total Completed Tests</div>
-                        <i data-lucide="check-circle" class="w-5 h-5 text-blue-800"></i>
+                <div class="stat-card">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Live Active Tests</span>
+                        <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                            <i data-lucide="activity" class="w-4 h-4"></i>
+                        </div>
                     </div>
-                    <div class="metric-value" id="stat-completed-tests">--</div>
+                    <div id="stat-live" class="text-3xl font-extrabold text-slate-900 mt-3">--</div>
+                    <p class="text-xs text-slate-400 mt-1">Currently running exams</p>
                 </div>
-            </div>
 
-            <!-- Analytics Chart -->
-            <div class="bg-white border border-gray-200 shadow-sm rounded-sm p-6 mb-8">
-                <h3 class="text-lg font-bold text-gray-900 mb-4">Assessment Trends</h3>
-                <canvas id="trendsChart" height="80"></canvas>
-            </div>
-            
-            <!-- Placeholder for Phase 2: Real-Time Live Monitoring Table -->
-            <div id="phase-2-container"></div>
-            
+                <div class="stat-card">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Completed Tests</span>
+                        <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+                    <div id="stat-total-tests" class="text-3xl font-extrabold text-slate-900 mt-3">--</div>
+                    <p class="text-xs text-slate-400 mt-1">Total test records</p>
+                </div>
+            </section>
+
+            <!-- Quick Actions -->
+            <section>
+                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">Quick Actions</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <a href="admin-students.html" class="quick-card">
+                        <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                            <i data-lucide="user-plus" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="font-semibold text-sm text-slate-900">Manage Trainees</div>
+                            <div class="text-xs text-slate-500">Register &amp; view students</div>
+                        </div>
+                    </a>
+
+                    <a href="admin-tests.html" class="quick-card">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                            <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="font-semibold text-sm text-slate-900">Create Test</div>
+                            <div class="text-xs text-slate-500">Generate 6-digit code</div>
+                        </div>
+                    </a>
+
+                    <a href="admin-live.html" class="quick-card">
+                        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                            <i data-lucide="radar" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="font-semibold text-sm text-slate-900">Live Tracking</div>
+                            <div class="text-xs text-slate-500">Monitor active exams</div>
+                        </div>
+                    </a>
+
+                    <a href="admin-results.html" class="quick-card">
+                        <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                            <i data-lucide="trophy" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="font-semibold text-sm text-slate-900">Exam Results</div>
+                            <div class="text-xs text-slate-500">Scores &amp; rankings</div>
+                        </div>
+                    </a>
+                </div>
+            </section>
+
+            <!-- Analytics & Recent Activity -->
+            <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col">
+                    <div class="flex items-center justify-between mb-5">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Submission Activity</h3>
+                            <p class="text-xs text-slate-500">Submissions per recent test (live data)</p>
+                        </div>
+                        <button onclick="initDashboard()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+                        </button>
+                    </div>
+                    <div class="relative h-72 w-full flex items-center justify-center">
+                        <canvas id="trendsChart"></canvas>
+                        <div id="chart-empty-msg" class="hidden text-center py-10 px-6 border border-dashed border-slate-200 rounded-xl bg-slate-50 w-full">
+                            <p class="text-sm font-semibold text-slate-600">No exam data yet</p>
+                            <p class="text-xs text-slate-400 mt-1">Once tests are created and submitted, real charts will appear here.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-base font-bold text-slate-900">Recent Tests</h3>
+                        <a href="admin-tests.html" class="text-xs font-semibold text-blue-600 hover:underline">Manage &rarr;</a>
+                    </div>
+                    <div id="recent-tests" class="space-y-2.5 flex-1">
+                        <p class="text-xs text-slate-400 text-center py-6">Loading recent tests...</p>
+                    </div>
+                </div>
+            </section>
         </main>
     </div>
 
-    <!-- Core Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="../questions.js"></script>
     <script src="shared.js"></script>
     <script src="admin-core.js"></script>
     <script>

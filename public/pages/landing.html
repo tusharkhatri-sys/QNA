@@ -3,99 +3,308 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>QNA Platform | Next-Gen Testing</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../style.css?v=3">
+    <title>QNA Platform | Computer Software Applications - NSTI Chennai</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
+        :root {
+            --bg: #0a0f1c;
+            --surface: rgba(17, 24, 39, 0.78);
+            --surface-solid: #111827;
+            --border: rgba(148, 163, 184, 0.16);
+            --border-hover: rgba(96, 165, 250, 0.5);
+            --text: #f8fafc;
+            --text-muted: #94a3b8;
+            --primary: #3b82f6;
+            --primary-dark: #2563eb;
+            --emerald: #10b981;
+            --amber: #f59e0b;
+            --slate: #475569;
+            --radius: 16px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
         body {
-            background: var(--bg);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background:
+                radial-gradient(circle at 15% 20%, rgba(59, 130, 246, 0.18), transparent 40%),
+                radial-gradient(circle at 85% 15%, rgba(16, 185, 129, 0.12), transparent 35%),
+                radial-gradient(circle at 50% 90%, rgba(99, 102, 241, 0.14), transparent 45%),
+                var(--bg);
             color: var(--text);
-            display: flex;
-            justify-content: center;
-            align-items: center;
             min-height: 100vh;
-            overflow: hidden;
-            flex-direction: column;
-        }
-        .landing-title {
-            font-size: 4rem;
-            font-weight: 800;
-            text-align: center;
-            margin-bottom: 10px;
-            letter-spacing: -1px;
-            color: #1D4ED8;
-            
-            
-            
-            
-        }
-        .landing-subtitle {
-            font-size: 1.2rem;
-            color: var(--text-muted);
-            margin-bottom: 60px;
-            text-align: center;
-            max-width: 600px;
-        }
-        .portal-grid {
             display: flex;
-            gap: 30px;
-            z-index: 10;
+            flex-direction: column;
+            -webkit-font-smoothing: antialiased;
         }
-        .portal-card {
-            background: #FFFFFF;
-            backdrop-filter: blur(20px);
-            border: 1px solid #CCCCCC;
-            border-radius: var(--radius);
-            padding: 50px 40px;
-            width: 320px;
+
+        /* Navbar */
+        .navbar {
+            width: 100%;
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 20px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 800;
+            font-size: 1.2rem;
+            letter-spacing: -0.02em;
+            color: var(--text);
+            text-decoration: none;
+        }
+
+        .brand-badge {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #3b82f6, #6366f1);
+            display: grid;
+            place-items: center;
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #fff;
+            box-shadow: 0 6px 20px rgba(59, 130, 246, 0.35);
+        }
+
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .nav-link {
+            padding: 8px 16px;
+            border-radius: 10px;
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--text-muted);
+            text-decoration: none;
+            border: 1px solid transparent;
+            transition: all 0.2s ease;
+        }
+
+        .nav-link:hover {
+            color: var(--text);
+            background: rgba(255, 255, 255, 0.05);
+            border-color: var(--border);
+        }
+
+        .nav-link-admin {
+            border-color: var(--border);
+            color: var(--text);
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .nav-link-admin:hover {
+            background: var(--primary);
+            border-color: var(--primary);
+        }
+
+        /* Main Container */
+        .container {
+            width: 100%;
+            max-width: 1120px;
+            margin: 0 auto;
+            padding: 36px 24px 64px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Hero */
+        .hero {
             text-align: center;
-            cursor: pointer;
-            transition: var(--transition);
+            max-width: 720px;
+            margin-bottom: 48px;
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: rgba(59, 130, 246, 0.12);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            color: #93c5fd;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+        }
+
+        .pill-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #60a5fa;
+            box-shadow: 0 0 10px #60a5fa;
+        }
+
+        .hero h1 {
+            font-size: clamp(2.2rem, 5vw, 3.6rem);
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            line-height: 1.1;
+            margin-bottom: 16px;
+            background: linear-gradient(135deg, #ffffff 30%, #93c5fd 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hero p {
+            font-size: 1.05rem;
+            color: var(--text-muted);
+            line-height: 1.65;
+        }
+
+        /* Primary Action Cards Grid */
+        .section-label {
+            width: 100%;
+            text-align: left;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+            margin-bottom: 14px;
+        }
+
+        .grid {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 18px;
+            margin-bottom: 40px;
+        }
+
+        .card {
+            background: var(--surface);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
             text-decoration: none;
             color: inherit;
-            position: relative;
-            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
         }
-        .portal-card::before {
-            content: '';
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(135deg, rgba(212, 175, 55, 0.05), transparent);
-            opacity: 0;
-            transition: var(--transition);
+
+        .card:hover {
+            transform: translateY(-4px);
+            border-color: var(--border-hover);
+            box-shadow: 0 18px 36px rgba(0, 0, 0, 0.35);
         }
-        .portal-card:hover {
-            transform: translateY(-10px);
-            border-color: var(--accent);
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+
+        .card-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: grid;
+            place-items: center;
+            margin-bottom: 16px;
         }
-        .portal-card:hover::before {
-            opacity: 1;
-        }
-        .portal-icon {
-            font-size: 4rem;
-            margin-bottom: 20px;
-            transition: var(--transition);
-        }
-        .portal-card:hover .portal-icon {
-            transform: scale(1.1);
-        }
-        .portal-name {
-            font-size: 1.8rem;
+
+        .icon-blue { background: rgba(59, 130, 246, 0.16); color: #60a5fa; }
+        .icon-green { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+        .icon-slate { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+        .icon-amber { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+
+        .card h3 {
+            font-size: 1.08rem;
             font-weight: 700;
-            margin-bottom: 10px;
+            margin-bottom: 6px;
         }
-        .portal-desc {
-            color: var(--text-secondary);
-            font-size: 1rem;
+
+        .card p {
+            font-size: 0.88rem;
+            color: var(--text-muted);
             line-height: 1.5;
+            margin-bottom: 18px;
         }
+
+        .card-cta {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #93c5fd;
+        }
+
+        .card-green .card-cta { color: #34d399; }
+        .card-amber .card-cta { color: #fbbf24; }
+        .card-slate .card-cta { color: #cbd5e1; }
+
+        /* Notice Banner */
+        .notice {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 18px;
+            border-radius: 12px;
+            background: rgba(59, 130, 246, 0.08);
+            border: 1px solid rgba(59, 130, 246, 0.22);
+            color: #bfdbfe;
+            font-size: 0.88rem;
+            margin-bottom: 36px;
+        }
+
+        /* Features Strip */
+        .about-card {
+            width: 100%;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 28px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 24px;
+        }
+
+        .feature h4 {
+            font-size: 0.95rem;
+            font-weight: 700;
+            margin-bottom: 6px;
+            color: var(--text);
+        }
+
+        .feature p {
+            font-size: 0.86rem;
+            color: var(--text-muted);
+            line-height: 1.55;
+        }
+
+        footer {
+            text-align: center;
+            padding: 20px 24px 28px;
+            color: var(--text-muted);
+            font-size: 0.8rem;
+        }
+
+        /* Exit Button — only shown inside QNA Safe Browser */
         #exit-btn {
             position: fixed;
             bottom: 24px;
             right: 24px;
             z-index: 9999;
-            display: none; /* hidden by default */
+            display: none;
             width: 54px;
             height: 54px;
             background: #ef4444;
@@ -103,145 +312,146 @@
             border: none;
             border-radius: 50%;
             cursor: pointer;
-            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.4);
-            transition: all 0.2s ease;
+            box-shadow: 0 6px 20px rgba(239, 68, 68, 0.45);
+            transition: transform 0.2s ease, background 0.2s ease;
             align-items: center;
             justify-content: center;
         }
+
         #exit-btn:hover {
             background: #dc2626;
             transform: scale(1.08);
         }
-        .admin-top-link {
-            position: absolute;
-            top: 20px;
-            right: 20px;
-            padding: 8px 16px;
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid #CCCCCC;
-            border-radius: 6px;
-            color: var(--text);
-            text-decoration: none;
-            font-size: 0.9rem;
-            font-weight: 500;
-            backdrop-filter: blur(10px);
-            transition: var(--transition);
-            z-index: 100;
-        }
-        .admin-top-link:hover {
-            background: #1D4ED8;
-            color: white;
-            border-color: var(--accent);
-        }
-        .download-section {
-            margin: 40px 0;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-        .download-btn {
-            display: inline-flex;
-            align-items: center;
-            background: #1D4ED8;
-            color: white;
-            padding: 16px 32px;
-            border-radius: 12px;
-            font-size: 1.2rem;
-            font-weight: 600;
-            text-decoration: none;
-            transition: var(--transition);
-            box-shadow: 0 4px 15px rgba(79, 70, 229, 0.3);
-        }
-        .download-btn:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 8px 25px rgba(79, 70, 229, 0.5);
-            background: #4338ca;
-        }
-        .download-hint {
-            margin-top: 15px;
-            color: var(--text-muted);
-            font-size: 0.9rem;
-        }
-        .about-section {
-            background: #FFFFFF;
-            backdrop-filter: blur(20px);
-            border: 1px solid #CCCCCC;
-            border-radius: var(--radius);
-            padding: 30px;
-            margin-top: 20px;
-            text-align: left;
-            color: var(--text-secondary);
-            line-height: 1.6;
-            box-shadow: var(--shadow-sm);
-        }
-        .about-section h2 {
-            color: var(--text);
-            margin-bottom: 10px;
-            font-size: 1.5rem;
+
+        @media (max-width: 640px) {
+            .navbar { padding: 16px; }
+            .container { padding: 20px 16px 48px; }
+            .hero { margin-bottom: 32px; }
         }
     </style>
 </head>
 <body>
-    <div class="bg-glow bg-glow-1"></div>
-    <div class="bg-glow bg-glow-2"></div>
-    <div class="bg-glow bg-glow-3"></div>
-
     <!-- Exit Button — only shown inside QNA Safe Browser -->
     <button id="exit-btn" title="Exit Safe Browser">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
             <polyline points="16 17 21 12 16 7"></polyline>
             <line x1="21" y1="12" x2="9" y2="12"></line>
         </svg>
     </button>
 
-    <!-- Top Right Admin Login Removed -->
+    <header class="navbar">
+        <a href="landing.html" class="brand">
+            <span class="brand-badge">Q</span>
+            <span>QNA &bull; CSA NSTI Chennai</span>
+        </a>
+        <nav class="nav-actions">
+            <a href="student-auth.html" class="nav-link">Exam Entry</a>
+            <a href="admin-login.html" class="nav-link nav-link-admin">Admin Portal</a>
+        </nav>
+    </header>
 
-    <div style="z-index: 10; text-align: center; max-width: 800px; padding: 0 20px;">
-        <h1 class="landing-title">Welcome to QNA Platform</h1>
-        <p class="landing-subtitle">The next-generation, secure assessment platform for students and institutions.</p>
-        
-        <div class="download-section" style="display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center;">
-            <a href="https://github.com/tusharkhatri-sys/QNA/releases/latest/download/QNA-Safe-Browser-Setup-1.0.0.exe" class="download-btn bg-blue-600 text-white">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 8px;">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                    <polyline points="7 10 12 15 17 10"></polyline>
-                    <line x1="12" y1="15" x2="12" y2="3"></line>
-                </svg>
-                Safe Browser (.exe)
+    <main class="container">
+        <section class="hero">
+            <div class="pill">
+                <span class="pill-dot"></span>
+                Computer Software Applications &bull; NSTI Chennai &bull; 2026-27
+            </div>
+            <h1>Modern, Fair &amp; Fast Online Assessments</h1>
+            <p>Official secure assessment portal for <strong>Computer Software Applications (NSTI Chennai)</strong>. Take exams safely on desktop or mobile and view instant results.</p>
+        </section>
+
+        <div class="section-label">Download Safe Browser Apps</div>
+        <section class="grid">
+            <a href="https://github.com/tusharkhatri-sys/QNA/releases/latest/download/QNA-Safe-Browser-Setup-1.0.0.exe" class="card">
+                <div>
+                    <div class="card-icon icon-blue">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                            <line x1="8" y1="21" x2="16" y2="21"></line>
+                            <line x1="12" y1="17" x2="12" y2="21"></line>
+                        </svg>
+                    </div>
+                    <h3>Windows Safe Browser</h3>
+                    <p>Full-screen kiosk lockdown browser for desktop exams. Prevents tab and app switching.</p>
+                </div>
+                <span class="card-cta">Download .exe →</span>
             </a>
-            <a href="https://github.com/tusharkhatri-sys/QNA/releases/latest/download/app-debug.apk" class="download-btn bg-blue-600 text-white" style="background: #10b981;">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 8px;">
-                    <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-                    <line x1="12" y1="18" x2="12.01" y2="18"></line>
-                </svg>
-                Mobile App (.apk)
+
+            <a href="https://github.com/tusharkhatri-sys/QNA/releases/latest/download/app-debug.apk" class="card card-green">
+                <div>
+                    <div class="card-icon icon-green">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+                            <line x1="12" y1="18" x2="12.01" y2="18"></line>
+                        </svg>
+                    </div>
+                    <h3>Android Mobile App</h3>
+                    <p>Dedicated mobile exam app with persistent login and secure exam mode for Android devices.</p>
+                </div>
+                <span class="card-cta">Download .apk →</span>
             </a>
-            <a href="student-register.html" class="download-btn bg-blue-600 text-white" style="background: #4b5563;">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 8px;">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="12" cy="7" r="4"></circle>
-                </svg>
-                Trainee Portal (Register)
+
+            <a href="student-auth.html" class="card card-slate">
+                <div>
+                    <div class="card-icon icon-slate">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+                            <polyline points="10 17 15 12 10 7"></polyline>
+                            <line x1="15" y1="12" x2="3" y2="12"></line>
+                        </svg>
+                    </div>
+                    <h3>Exam Entry</h3>
+                    <p>Enter your Registration Number &amp; Date of Birth to join any active exam with your 6-character code.</p>
+                </div>
+                <span class="card-cta">Enter Exam &rarr;</span>
             </a>
-            <a href="student-result.html" class="download-btn bg-blue-600 text-white" style="background: #f59e0b;">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 8px;">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                    <polyline points="14 2 14 8 20 8"></polyline>
-                    <line x1="16" y1="13" x2="8" y2="13"></line>
-                    <line x1="16" y1="17" x2="8" y2="17"></line>
-                    <polyline points="10 9 9 9 8 9"></polyline>
-                </svg>
-                View Result
+
+            <a href="student-result.html" class="card card-amber">
+                <div>
+                    <div class="card-icon icon-amber">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                            <polyline points="14 2 14 8 20 8"></polyline>
+                            <line x1="16" y1="13" x2="8" y2="13"></line>
+                            <line x1="16" y1="17" x2="8" y2="17"></line>
+                        </svg>
+                    </div>
+                    <h3>View Results</h3>
+                    <p>Check your past test scores, accuracy breakdown, and leaderboard rankings anytime.</p>
+                </div>
+                <span class="card-cta">Open Results →</span>
             </a>
-            <p class="download-hint" style="width: 100%;">Note: Students must use the QNA Safe Browser or Mobile App to take their exams.</p>
+        </section>
+
+        <div class="notice">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+            </svg>
+            <span><strong>Exam Requirement:</strong> Students must launch active exams through the QNA Safe Browser (Windows) or Mobile App (Android).</span>
         </div>
 
-        <div class="about-section">
-            <h2>About QNA Platform</h2>
-            <p>QNA is a specialized examination platform built to ensure the highest integrity during tests. By using our custom Safe Lockdown Browser, students are prevented from accessing other tabs, windows, or applications while the test is active, creating a fair and secure testing environment for everyone.</p>
-        </div>
-    </div>
+        <section class="about-card">
+            <div class="feature">
+                <h4>Anti-Cheat Lockdown</h4>
+                <p>Blocks external tabs, windows, and unauthorized shortcuts while a test is active to ensure fair grading.</p>
+            </div>
+            <div class="feature">
+                <h4>Live Monitoring</h4>
+                <p>Administrators can monitor student progress in real time, manage active codes, and archive completed tests.</p>
+            </div>
+            <div class="feature">
+                <h4>Instant Results</h4>
+                <p>Submissions are graded automatically and stored permanently in the cloud with detailed performance history.</p>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        QNA Platform &bull; Computer Software Applications &bull; NSTI Chennai (Session 2026-27)
+    </footer>
 
     <script>
         (function () {
@@ -255,11 +465,9 @@
 
                 exitBtn.addEventListener('click', function () {
                     if (confirm('Are you sure you want to exit QNA Safe Browser?')) {
-                        // Use preload IPC bridge if available
                         if (window.qnaBrowser && typeof window.qnaBrowser.closeApp === 'function') {
                             window.qnaBrowser.closeApp();
                         } else {
-                            // Fallback
                             try {
                                 const { ipcRenderer } = require('electron');
                                 ipcRenderer.send('exit-app');

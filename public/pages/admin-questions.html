@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Question Bank | QNA CSA Admin - NSTI Chennai</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #f1f5f9;
+            color: #0f172a;
+        }
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 11px 14px;
+            border-radius: 12px;
+            color: #94a3b8;
+            font-size: 0.9rem;
+            font-weight: 500;
+            text-decoration: none;
+            transition: all 0.15s ease;
+        }
+        .nav-item:hover { background: rgba(255, 255, 255, 0.06); color: #f8fafc; }
+        .nav-item.active {
+            background: linear-gradient(135deg, #2563eb, #4f46e5);
+            color: #ffffff;
+            box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex bg-slate-100">
+
+    <!-- Modern Dark Sidebar -->
+    <aside class="w-64 bg-slate-900 text-slate-100 flex flex-col shrink-0 hidden md:flex">
+        <div class="p-6 border-b border-slate-800">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center font-extrabold text-white shadow-lg shadow-blue-500/30">Q</div>
+                <div>
+                    <h1 class="font-bold text-sm tracking-tight text-white">QNA CSA ADMIN</h1>
+                    <p class="text-[11px] text-slate-400">NSTI Chennai &bull; 2026-27</p>
+                </div>
+            </div>
+        </div>
+
+        <nav class="flex-1 p-4 space-y-1.5 overflow-y-auto">
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Overview</p>
+            <a href="admin-dashboard.html" class="nav-item"><i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard</a>
+            <a href="admin-live.html" class="nav-item"><i data-lucide="activity" class="w-4 h-4"></i> Live Tracking</a>
+
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-5 mb-2">Management</p>
+            <a href="admin-questions.html" class="nav-item active"><i data-lucide="book-open" class="w-4 h-4"></i> Question Bank</a>
+            <a href="admin-tests.html" class="nav-item"><i data-lucide="clipboard-list" class="w-4 h-4"></i> Tests &amp; Sessions</a>
+            <a href="admin-students.html" class="nav-item"><i data-lucide="users" class="w-4 h-4"></i> Trainees</a>
+            <a href="admin-results.html" class="nav-item"><i data-lucide="bar-chart-3" class="w-4 h-4"></i> Results</a>
+
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-5 mb-2">Portal</p>
+            <a href="landing.html" class="nav-item"><i data-lucide="external-link" class="w-4 h-4"></i> View Public Site</a>
+        </nav>
+
+        <div class="p-4 border-t border-slate-800 space-y-3">
+            <div class="px-3 py-2 rounded-xl bg-slate-800/70">
+                <p class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Signed In</p>
+                <p id="admin-email-badge" class="text-xs font-medium text-white truncate mt-0.5">Admin</p>
+            </div>
+            <button onclick="logout()" class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-600 text-red-300 hover:text-white text-sm font-semibold transition-colors">
+                <i data-lucide="log-out" class="w-4 h-4"></i> Sign Out
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col min-w-0">
+        <header class="bg-white border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-10">
+            <div>
+                <h2 class="text-xl font-bold text-slate-900">Question Bank</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Upload PDF, Word (.docx), Image, or TXT files to extract &amp; store MCQs permanently.</p>
+            </div>
+            <div class="flex items-center gap-2.5">
+                <button onclick="openAddQuestionModal()" class="inline-flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors">
+                    <i data-lucide="plus" class="w-4 h-4"></i> Add Manually
+                </button>
+                <button onclick="logout()" class="md:hidden px-3 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold">Logout</button>
+            </div>
+        </header>
+
+        <main class="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+            <!-- Upload & Extract Card -->
+            <section class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+                <div class="flex flex-col md:flex-row md:items-end gap-4">
+                    <div class="flex-1">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Upload File (PDF, DOCX, PNG/JPG/WEBP, TXT)</label>
+                        <input type="file" id="q-upload-file" accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.bmp,.tiff,.txt"
+                            class="w-full text-sm text-slate-600 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 border border-slate-200 rounded-xl p-1.5 bg-slate-50">
+                    </div>
+                    <div class="w-full md:w-48">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Topic</label>
+                        <input type="text" id="q-upload-topic" value="General" placeholder="e.g. Networking"
+                            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-500">
+                    </div>
+                    <div class="w-full md:w-36">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">OCR Language</label>
+                        <select id="q-upload-lang" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-blue-500 bg-white">
+                            <option value="eng">English</option>
+                            <option value="eng+hin">Eng + Hindi</option>
+                        </select>
+                    </div>
+                    <button id="q-extract-btn" onclick="extractQuestionsFromFile()" class="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition-colors disabled:opacity-60 whitespace-nowrap">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i> Extract MCQs
+                    </button>
+                </div>
+
+                <div id="extract-status" class="hidden mt-4 text-sm px-4 py-3 rounded-xl border"></div>
+
+                <!-- Preview Extracted Questions -->
+                <div id="extract-preview" class="hidden mt-6 pt-5 border-t border-slate-200">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Extracted Questions Preview</h3>
+                            <p id="extract-preview-count" class="text-xs text-slate-500">0 questions ready to save</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="clearExtractPreview()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-50">Discard</button>
+                            <button id="save-extracted-btn" onclick="saveExtractedQuestions()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm disabled:opacity-60">Save All to Question Bank</button>
+                        </div>
+                    </div>
+                    <div id="extract-preview-list" class="space-y-3 max-h-96 overflow-y-auto pr-1"></div>
+                </div>
+            </section>
+
+            <!-- Stored Questions Library -->
+            <section class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+                    <div class="flex-1 relative">
+                        <i data-lucide="search" class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4"></i>
+                        <input type="text" id="q-search" oninput="filterStoredQuestions()" placeholder="Search saved questions or topic..."
+                            class="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-10 pr-4 text-sm outline-none focus:border-blue-500 focus:bg-white">
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="q-total-badge" class="px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold whitespace-nowrap">0 Questions</span>
+                        <button onclick="loadStoredQuestions()" class="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600" title="Refresh">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+                <div id="stored-questions-list" class="divide-y divide-slate-100">
+                    <div class="py-12 text-center text-sm text-slate-400">Loading saved questions...</div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Manual Add Question Modal -->
+    <div id="add-q-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-xl border border-slate-200 shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+                <h3 class="text-lg font-bold text-slate-900">Add Question Manually</h3>
+                <button onclick="closeAddQuestionModal()" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form onsubmit="saveManualQuestion(event)" class="p-6 space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Topic</label>
+                        <input type="text" id="mq-topic" value="General" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Correct Option</label>
+                        <select id="mq-correct" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500 bg-white">
+                            <option value="a">Option A</option>
+                            <option value="b">Option B</option>
+                            <option value="c">Option C</option>
+                            <option value="d">Option D</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Question</label>
+                    <textarea id="mq-text" required rows="2" placeholder="Enter question text..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500"></textarea>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input type="text" id="mq-a" required placeholder="Option A" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500">
+                    <input type="text" id="mq-b" required placeholder="Option B" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500">
+                    <input type="text" id="mq-c" required placeholder="Option C" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500">
+                    <input type="text" id="mq-d" required placeholder="Option D" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500">
+                </div>
+                <div class="flex gap-2.5 pt-2">
+                    <button type="button" onclick="closeAddQuestionModal()" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-50">Cancel</button>
+                    <button type="submit" id="mq-submit-btn" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm">Save Question</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="shared.js"></script>
+    <script src="admin-core.js"></script>
+    <script>
+        let _extractedQuestions = [];
+        let _storedQuestions = [];
+
+        function setExtractStatus(msg, isError) {
+            const box = document.getElementById('extract-status');
+            box.textContent = msg;
+            box.className = isError
+                ? 'mt-4 text-sm px-4 py-3 rounded-xl border bg-red-50 border-red-200 text-red-700'
+                : 'mt-4 text-sm px-4 py-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-700';
+            box.classList.remove('hidden');
+        }
+
+        function openAddQuestionModal() { document.getElementById('add-q-modal').classList.remove('hidden'); }
+        function closeAddQuestionModal() { document.getElementById('add-q-modal').classList.add('hidden'); }
+        function clearExtractPreview() {
+            _extractedQuestions = [];
+            document.getElementById('extract-preview').classList.add('hidden');
+            document.getElementById('extract-preview-list').innerHTML = '';
+        }
+
+        async function extractQuestionsFromFile() {
+            const fileInput = document.getElementById('q-upload-file');
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) { setExtractStatus('Please select a PDF, DOCX, Image, or TXT file first.', true); return; }
+
+            const topic = (document.getElementById('q-upload-topic').value || 'General').trim();
+            const lang = document.getElementById('q-upload-lang').value || 'eng';
+            const btn = document.getElementById('q-extract-btn');
+            btn.disabled = true;
+            btn.textContent = 'Analyzing...';
+            document.getElementById('extract-status').classList.add('hidden');
+
+            try {
+                const fileBase64 = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+
+                const res = await fetch('/api/questions/extract', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fileName: file.name, fileBase64, topic, lang })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    setExtractStatus(data.message || 'Could not extract questions from this file.', true);
+                    return;
+                }
+
+                _extractedQuestions = data.questions || [];
+                if (_extractedQuestions.length === 0) {
+                    setExtractStatus('File read successfully, but no standard MCQ format (1. Q? a) ... b) ... c) ... d) ...) was detected.', true);
+                    clearExtractPreview();
+                    return;
+                }
+
+                setExtractStatus(`Extracted ${_extractedQuestions.length} MCQ question(s) from ${file.name}. Review below and click Save All.`, false);
+                renderExtractPreview();
+            } catch (err) {
+                setExtractStatus('Network or server error during extraction.', true);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i data-lucide="sparkles" class="w-4 h-4"></i> Extract MCQs';
+                lucide.createIcons();
+            }
+        }
+
+        function renderExtractPreview() {
+            const box = document.getElementById('extract-preview');
+            const list = document.getElementById('extract-preview-list');
+            document.getElementById('extract-preview-count').textContent = `${_extractedQuestions.length} question(s) ready to save`;
+            list.innerHTML = _extractedQuestions.map((q, i) => `
+                <div class="p-4 rounded-xl border border-slate-200 bg-slate-50">
+                    <div class="flex items-start justify-between gap-2">
+                        <p class="font-semibold text-sm text-slate-900">${i + 1}. ${escapeHTML(q.question_text)}</p>
+                        <button onclick="_extractedQuestions.splice(${i},1); renderExtractPreview();" class="text-slate-400 hover:text-red-600 text-xs font-bold shrink-0">Remove</button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-2 text-xs text-slate-600">
+                        <span class="${q.correct_option === 'a' ? 'font-bold text-emerald-700' : ''}">A) ${escapeHTML(q.option_a)}</span>
+                        <span class="${q.correct_option === 'b' ? 'font-bold text-emerald-700' : ''}">B) ${escapeHTML(q.option_b)}</span>
+                        <span class="${q.correct_option === 'c' ? 'font-bold text-emerald-700' : ''}">C) ${escapeHTML(q.option_c)}</span>
+                        <span class="${q.correct_option === 'd' ? 'font-bold text-emerald-700' : ''}">D) ${escapeHTML(q.option_d)}</span>
+                    </div>
+                </div>
+            `).join('');
+            box.classList.remove('hidden');
+        }
+
+        async function saveExtractedQuestions() {
+            if (_extractedQuestions.length === 0) return;
+            const btn = document.getElementById('save-extracted-btn');
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+            try {
+                const res = await fetch('/api/questions/bulk', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ questions: _extractedQuestions })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    setExtractStatus(data.message || 'Failed to save questions.', true);
+                    return;
+                }
+                const dupNote = data.skippedDuplicates > 0 ? ` (${data.skippedDuplicates} duplicate${data.skippedDuplicates === 1 ? '' : 's'} skipped)` : '';
+                showCustomAlert(`Saved ${data.inserted} new question(s)${dupNote}!`, 'success');
+                clearExtractPreview();
+                document.getElementById('extract-status').classList.add('hidden');
+                await loadStoredQuestions();
+            } catch (err) {
+                setExtractStatus('Network error while saving.', true);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Save All to Question Bank';
+            }
+        }
+
+        async function saveManualQuestion(e) {
+            e.preventDefault();
+            const btn = document.getElementById('mq-submit-btn');
+            btn.disabled = true;
+            try {
+                const payload = [{
+                    topic: document.getElementById('mq-topic').value.trim(),
+                    question_text: document.getElementById('mq-text').value.trim(),
+                    option_a: document.getElementById('mq-a').value.trim(),
+                    option_b: document.getElementById('mq-b').value.trim(),
+                    option_c: document.getElementById('mq-c').value.trim(),
+                    option_d: document.getElementById('mq-d').value.trim(),
+                    correct_option: document.getElementById('mq-correct').value,
+                    source_type: 'manual'
+                }];
+                const res = await fetch('/api/questions/bulk', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ questions: payload })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    showCustomAlert(data.message || 'Failed to save question.', 'error');
+                    return;
+                }
+                closeAddQuestionModal();
+                e.target.reset();
+                document.getElementById('mq-topic').value = 'General';
+                showCustomAlert('Question added to bank!', 'success');
+                await loadStoredQuestions();
+            } catch (err) {
+                showCustomAlert('Network error.', 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function loadStoredQuestions() {
+            const list = document.getElementById('stored-questions-list');
+            try {
+                const res = await fetch('/api/questions');
+                const data = await res.json();
+                _storedQuestions = data.questions || [];
+                filterStoredQuestions();
+            } catch (err) {
+                list.innerHTML = '<div class="py-10 text-center text-sm text-red-500">Failed to load questions.</div>';
+            }
+        }
+
+        function filterStoredQuestions() {
+            const q = (document.getElementById('q-search').value || '').trim().toLowerCase();
+            const items = q
+                ? _storedQuestions.filter(x => (x.question_text || '').toLowerCase().includes(q) || (x.topic || '').toLowerCase().includes(q))
+                : _storedQuestions;
+            document.getElementById('q-total-badge').textContent = `${items.length} Question${items.length === 1 ? '' : 's'}`;
+            const list = document.getElementById('stored-questions-list');
+            if (items.length === 0) {
+                list.innerHTML = '<div class="py-14 text-center text-sm text-slate-400">No saved questions yet. Upload a PDF/Word/Image file or click <strong>Add Manually</strong>.</div>';
+                return;
+            }
+            list.innerHTML = items.map((item, i) => `
+                <div class="p-5 hover:bg-slate-50 transition-colors">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                                <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">${escapeHTML(item.topic || 'General')}</span>
+                                ${item.source_file ? `<span class="text-[11px] text-slate-400 font-mono">${escapeHTML(item.source_file)}</span>` : ''}
+                            </div>
+                            <p class="font-semibold text-sm text-slate-900">${i + 1}. ${escapeHTML(item.question_text)}</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1 mt-2 text-xs text-slate-600">
+                                <span class="${item.correct_option === 'a' ? 'font-bold text-emerald-700' : ''}">A) ${escapeHTML(item.option_a)}</span>
+                                <span class="${item.correct_option === 'b' ? 'font-bold text-emerald-700' : ''}">B) ${escapeHTML(item.option_b)}</span>
+                                <span class="${item.correct_option === 'c' ? 'font-bold text-emerald-700' : ''}">C) ${escapeHTML(item.option_c)}</span>
+                                <span class="${item.correct_option === 'd' ? 'font-bold text-emerald-700' : ''}">D) ${escapeHTML(item.option_d)}</span>
+                            </div>
+                        </div>
+                        <button onclick="deleteStoredQuestion('${escapeHTML(item.id)}')" class="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors shrink-0" title="Delete">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        async function deleteStoredQuestion(id) {
+            if (!confirm('Delete this question from the permanent bank?')) return;
+            try {
+                const res = await fetch(`/api/questions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    showCustomAlert('Failed to delete question.', 'error');
+                    return;
+                }
+                showCustomAlert('Question deleted.', 'success');
+                await loadStoredQuestions();
+            } catch (err) {
+                showCustomAlert('Network error.', 'error');
+            }
+        }
+
+        lucide.createIcons();
+        const badge = document.getElementById('admin-email-badge');
+        if (badge) badge.textContent = localStorage.getItem('admin_email') || 'Admin';
+        loadStoredQuestions();
+    </script>
+</body>
+</html>

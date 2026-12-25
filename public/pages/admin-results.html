@@ -3,103 +3,142 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Examination Results | Examination Management Portal</title>
+    <title>Results | QNA CSA Admin - NSTI Chennai</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../style.css?v=5">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Inter', Arial, sans-serif; background-color: #F3F4F6; color: #111827; margin: 0; padding: 0; }
-        * { transition: none !important; animation: none !important; }
-        .border-navy { border-color: #1E3A8A; }
-        .bg-navy { background-color: #1E3A8A; }
-        .text-navy { color: #1E3A8A; }
-        .sidebar-link {
-            display: flex; align-items: center; gap: 12px; padding: 12px 16px;
-            color: #4B5563; font-weight: 500; border-bottom: 1px solid #E5E7EB; text-decoration: none;
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #f1f5f9;
+            color: #0f172a;
         }
-        .sidebar-link:hover, .sidebar-link.active {
-            background-color: #F9FAFB; color: #1E3A8A; border-left: 4px solid #1E3A8A; padding-left: 12px;
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 11px 14px;
+            border-radius: 12px;
+            color: #94a3b8;
+            font-size: 0.9rem;
+            font-weight: 500;
+            text-decoration: none;
+            transition: all 0.15s ease;
         }
-        /* Table styles */
-        table { width: 100%; border-collapse: collapse; background-color: white; border: 1px solid #E5E7EB; }
-        th { background-color: #F9FAFB; padding: 12px 16px; text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #6B7280; font-weight: 600; border-bottom: 1px solid #E5E7EB; }
-        td { padding: 16px; border-bottom: 1px solid #E5E7EB; color: #111827; font-size: 0.875rem; }
-        tr:hover { background-color: #F9FAFB; }
-        .badge { padding: 4px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; display: inline-block; }
-        .badge-green { background-color: #DEF7EC; color: #03543F; border: 1px solid #059669; }
-        .badge-red { background-color: #FDE8E8; color: #9B1C1C; border: 1px solid #E02424; }
-        .badge-gray { background-color: #F3F4F6; color: #374151; border: 1px solid #D1D5DB; }
+        .nav-item:hover { background: rgba(255, 255, 255, 0.06); color: #f8fafc; }
+        .nav-item.active {
+            background: linear-gradient(135deg, #2563eb, #4f46e5);
+            color: #ffffff;
+            box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
+        }
+        table { width: 100%; border-collapse: collapse; }
+        th {
+            background-color: #f8fafc;
+            padding: 12px 16px;
+            text-align: left;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #64748b;
+            font-weight: 700;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        td {
+            padding: 14px 16px;
+            border-bottom: 1px solid #f1f5f9;
+            color: #0f172a;
+            font-size: 0.875rem;
+        }
+        tbody tr:hover { background-color: #f8fafc; }
+        .badge { padding: 4px 10px; border-radius: 9999px; font-size: 0.72rem; font-weight: 700; display: inline-block; }
+        .badge-green { background-color: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+        .badge-red { background-color: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+        .badge-gray { background-color: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
     </style>
 </head>
-<body class="flex flex-col h-screen overflow-hidden">
+<body class="min-h-screen flex bg-slate-100">
 
-    <header class="bg-navy text-white flex items-center justify-between px-6 py-3 border-b-4 border-yellow-500 z-10">
-        <div class="flex items-center gap-4">
-            <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center text-navy font-bold">NIC</div>
-            <div>
-                <h1 class="text-lg font-bold tracking-wide">COPA COMPUTER LAB</h1>
-                <div class="text-xs text-blue-200">EXAMINATION MANAGEMENT PORTAL</div>
-            </div>
-        </div>
-        <div class="flex items-center gap-4 text-sm font-medium">
-            <span>Admin Control Panel</span>
-            <button onclick="logout()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-1.5 rounded-sm border border-red-800">Logout</button>
-        </div>
-    </header>
-
-    <div class="flex flex-1 overflow-hidden">
-        <aside class="w-64 bg-white border-r border-gray-200 flex flex-col overflow-y-auto">
-            <nav class="flex-1 mt-4">
-                <a href="admin-dashboard.html" class="sidebar-link"><i data-lucide="layout-dashboard" class="w-5 h-5"></i> Dashboard Home</a>
-                <a href="admin-live.html" class="sidebar-link"><i data-lucide="activity" class="w-5 h-5"></i> Live Tracking</a>
-                <a href="admin-tests.html" class="sidebar-link"><i data-lucide="server" class="w-5 h-5"></i> Test Sessions</a>
-                <a href="admin-students.html" class="sidebar-link"><i data-lucide="users" class="w-5 h-5"></i> Student Management</a>
-                <a href="admin-results.html" class="sidebar-link active"><i data-lucide="file-text" class="w-5 h-5"></i> Examination Results</a>
-            </nav>
-            <div class="p-4 border-t border-gray-200 text-xs text-gray-500 text-center">
-                System Version 2.0.1<br>Secured by Supabase
-            </div>
-        </aside>
-
-        <main class="flex-1 overflow-y-auto bg-gray-50 p-8">
-            <div class="mb-8 border-b border-gray-200 pb-4 flex justify-between items-center">
+    <!-- Modern Dark Sidebar -->
+    <aside class="w-64 bg-slate-900 text-slate-100 flex flex-col shrink-0 hidden md:flex">
+        <div class="p-6 border-b border-slate-800">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center font-extrabold text-white shadow-lg shadow-blue-500/30">Q</div>
                 <div>
-                    <h2 class="text-2xl font-bold text-gray-900">Examination Results & Metrics</h2>
-                    <p class="text-sm text-gray-500">View analytics and publish final scorecards for the active session.</p>
-                </div>
-                <div class="flex gap-2 items-center">
-                    <div id="active-session-badge" class="bg-blue-50 text-blue-800 px-3 py-1.5 rounded-sm font-bold text-sm border border-blue-200 flex items-center gap-2">
-                        <i data-lucide="calendar" class="w-4 h-4"></i> Active Session: Loading...
-                    </div>
-                    <button id="declare-topper-btn" class="bg-amber-500 text-white px-4 py-2 flex items-center gap-2 rounded-sm font-bold text-sm hover:bg-amber-600 border border-amber-600 shadow-sm transition-colors">
-                        <i data-lucide="star" class="w-4 h-4"></i> Declare Session Topper
-                    </button>
-                    <button id="publish-results-btn" style="display: none;" class="bg-blue-600 text-white px-4 py-2 flex items-center gap-2 rounded-sm font-medium text-sm hover:bg-blue-700 border border-blue-800 transition-colors">
-                        <i data-lucide="send" class="w-4 h-4"></i> Publish Results
-                    </button>
+                    <h1 class="font-bold text-sm tracking-tight text-white">QNA CSA ADMIN</h1>
+                    <p class="text-[11px] text-slate-400">NSTI Chennai &bull; 2026-27</p>
                 </div>
             </div>
+        </div>
 
+        <nav class="flex-1 p-4 space-y-1.5 overflow-y-auto">
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Overview</p>
+            <a href="admin-dashboard.html" class="nav-item"><i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard</a>
+            <a href="admin-live.html" class="nav-item"><i data-lucide="activity" class="w-4 h-4"></i> Live Tracking</a>
+
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-5 mb-2">Management</p>
+            <a href="admin-questions.html" class="nav-item"><i data-lucide="book-open" class="w-4 h-4"></i> Question Bank</a>
+            <a href="admin-tests.html" class="nav-item"><i data-lucide="clipboard-list" class="w-4 h-4"></i> Tests &amp; Sessions</a>
+            <a href="admin-students.html" class="nav-item"><i data-lucide="users" class="w-4 h-4"></i> Trainees</a>
+            <a href="admin-results.html" class="nav-item active"><i data-lucide="bar-chart-3" class="w-4 h-4"></i> Results</a>
+
+            <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mt-5 mb-2">Portal</p>
+            <a href="landing.html" class="nav-item"><i data-lucide="external-link" class="w-4 h-4"></i> View Public Site</a>
+        </nav>
+
+        <div class="p-4 border-t border-slate-800 space-y-3">
+            <div class="px-3 py-2 rounded-xl bg-slate-800/70">
+                <p class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Signed In</p>
+                <p id="admin-email-badge" class="text-xs font-medium text-white truncate mt-0.5">Admin</p>
+            </div>
+            <button onclick="logout()" class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-600 text-red-300 hover:text-white text-sm font-semibold transition-colors">
+                <i data-lucide="log-out" class="w-4 h-4"></i> Sign Out
+            </button>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col min-w-0">
+        <header class="bg-white border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-10">
+            <div>
+                <h2 class="text-xl font-bold text-slate-900">Examination Results &amp; Metrics</h2>
+                <p class="text-xs text-slate-500 mt-0.5">View analytics and publish scorecards for the active session.</p>
+            </div>
+            <div class="flex flex-wrap gap-2 items-center">
+                <div id="active-session-badge" class="bg-blue-50 text-blue-700 px-3 py-2 rounded-xl font-semibold text-xs border border-blue-200 flex items-center gap-1.5">
+                    <i data-lucide="calendar" class="w-3.5 h-3.5"></i> Active Session: Loading...
+                </div>
+                <button id="declare-topper-btn" class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-xl font-semibold text-sm flex items-center gap-1.5 shadow-sm transition-colors">
+                    <i data-lucide="star" class="w-4 h-4"></i> Declare Topper
+                </button>
+                <button id="publish-results-btn" style="display: none;" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl font-semibold text-sm flex items-center gap-1.5 shadow-sm transition-colors">
+                    <i data-lucide="send" class="w-4 h-4"></i> Publish Results
+                </button>
+                <button onclick="logout()" class="md:hidden px-3 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold">Logout</button>
+            </div>
+        </header>
+
+        <main class="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto">
             <!-- Tests List View -->
             <div id="tests-list-view">
-                <div id="tests-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    <div class="col-span-full text-center py-12 text-gray-500">Loading tests for active session...</div>
+                <div id="tests-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    <div class="col-span-full text-center py-12 text-slate-400 text-sm bg-white border border-dashed border-slate-200 rounded-2xl">Loading tests for active session...</div>
                 </div>
             </div>
 
-            <!-- Detailed Test Results View (Hidden by default) -->
+            <!-- Detailed Test Results View -->
             <div id="test-detail-view" style="display: none;">
                 <div class="mb-4 flex items-center justify-between">
-                    <button id="back-to-tests-btn" class="text-gray-600 hover:text-gray-900 font-bold text-sm flex items-center gap-1 transition-colors">
+                    <button id="back-to-tests-btn" class="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900 font-semibold text-sm px-3 py-1.5 rounded-lg hover:bg-white border border-transparent hover:border-slate-200 transition-colors">
                         <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to Tests
                     </button>
-                    <h3 id="detail-test-title" class="text-lg font-bold text-gray-800">Test Details</h3>
+                    <h3 id="detail-test-title" class="text-lg font-bold text-slate-900">Test Details</h3>
                 </div>
-                
-                <div class="bg-white border border-gray-200 shadow-sm rounded-sm overflow-x-auto">
-                    <table class="w-full min-w-[800px]">
+
+                <div class="bg-white border border-slate-200 shadow-sm rounded-2xl overflow-x-auto">
+                    <table class="min-w-[800px]">
                         <thead>
                             <tr>
                                 <th>Trainee Details</th>
@@ -111,7 +150,7 @@
                         </thead>
                         <tbody id="results-tbody">
                             <tr>
-                                <td colspan="5" class="text-center py-8 text-gray-500">Loading results...</td>
+                                <td colspan="5" class="text-center py-10 text-slate-400">Loading results...</td>
                             </tr>
                         </tbody>
                     </table>
@@ -121,20 +160,22 @@
     </div>
 
     <!-- Detailed Student Results Modal -->
-    <div id="detailed-results-modal" class="fixed inset-0 bg-gray-900/60 hidden z-[120] flex items-center justify-center p-6">
-        <div class="bg-white border border-gray-300 w-full max-w-4xl rounded-md p-10 overflow-hidden relative max-h-[90vh] flex flex-col shadow-2xl">
-            <button onclick="closeModal('detailed-results-modal')" class="absolute top-6 right-6 text-gray-500 hover:text-gray-900"><i data-lucide="x" class="w-6 h-6"></i></button>
-            <h2 class="text-2xl font-black text-gray-900 mb-2" id="detailed-student-name">Student Name</h2>
-            <p class="text-gray-500 mb-6 text-sm font-medium border-b border-gray-200 pb-4" id="detailed-student-score">Score: 0 / 0</p>
-            <div id="detailed-questions-list" class="overflow-y-auto flex-1 pr-4 space-y-4"><!-- QnAs --></div>
+    <div id="detailed-results-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden z-[120] flex items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 w-full max-w-4xl rounded-2xl p-8 overflow-hidden relative max-h-[90vh] flex flex-col shadow-2xl">
+            <button onclick="closeModal('detailed-results-modal')" class="absolute top-5 right-5 text-slate-400 hover:text-slate-700 p-1 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+            <h2 class="text-2xl font-bold text-slate-900 mb-1" id="detailed-student-name">Student Name</h2>
+            <p class="text-slate-500 mb-6 text-sm font-medium border-b border-slate-200 pb-4" id="detailed-student-score">Score: 0 / 0</p>
+            <div id="detailed-questions-list" class="overflow-y-auto flex-1 pr-2 space-y-4"></div>
         </div>
     </div>
-    
+
     <script src="../questions.js"></script>
     <script src="shared.js"></script>
     <script src="admin-core.js"></script>
     <script>
-        if(typeof lucide !== 'undefined') { lucide.createIcons(); }
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+        const badge = document.getElementById('admin-email-badge');
+        if (badge) badge.textContent = localStorage.getItem('admin_email') || 'Admin';
     </script>
 </body>
 </html>

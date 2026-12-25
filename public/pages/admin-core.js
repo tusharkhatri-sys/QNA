@@ -60,10 +60,35 @@ window.showCustomAlert = function(message, type) {
         }
     }, 4000);
 };
-// --- SECURITY CHECK ---
-if (localStorage.getItem('admin_auth') !== 'true' && !window.location.href.includes('admin-login.html')) {
-    window.location.href = 'admin-login.html';
-}
+// --- SECURITY CHECK (Supabase Auth) ---
+(async function verifyAdminSession() {
+    if (window.location.href.includes('admin-login.html')) return;
+    try {
+        if (typeof supabaseClient === 'undefined') {
+            window.location.href = 'admin-login.html';
+            return;
+        }
+        const { data: { session }, error } = await supabaseClient.auth.getSession();
+        if (error || !session || !session.user) {
+            localStorage.removeItem('admin_auth');
+            localStorage.removeItem('admin_email');
+            window.location.href = 'admin-login.html';
+            return;
+        }
+        if (typeof isAuthorizedAdmin === 'function' && !isAuthorizedAdmin(session.user)) {
+            await supabaseClient.auth.signOut();
+            localStorage.removeItem('admin_auth');
+            localStorage.removeItem('admin_email');
+            window.location.href = 'admin-login.html';
+            return;
+        }
+        localStorage.setItem('admin_auth', 'true');
+        localStorage.setItem('admin_email', session.user.email || '');
+    } catch (e) {
+        console.warn('Admin auth verification failed:', e);
+        window.location.href = 'admin-login.html';
+    }
+})();
 
 let activeProctoring = {};
 
@@ -99,94 +124,162 @@ function closeModal(id) {
 }
 
 // --- DASHBOARD LOGIC ---
+let dashboardChartInstance = null;
+
 async function initDashboard() {
     if (!document.getElementById('trendsChart')) return;
-    
-    // 1. Fetch Real Stats from Supabase
+
+    let chartLabels = [];
+    let chartData = [];
+
     try {
-        // Total Students
+        // 1. Total Registered Trainees
         const { count: studentCount } = await supabaseClient.from('students').select('*', { count: 'exact', head: true });
-        document.getElementById('stat-students').textContent = studentCount || 0;
+        const stEl = document.getElementById('stat-students');
+        if (stEl) stEl.textContent = studentCount || 0;
 
-        // Total Questions
-        document.getElementById('stat-questions').textContent = typeof QUESTIONS_DATA !== 'undefined' ? 
-            QUESTIONS_DATA.reduce((acc, t) => acc + t.questions.length, 0) : '0';
+        // 2. Total Questions (live count from database)
+        const { count: questionCount } = await supabaseClient.from('questions').select('*', { count: 'exact', head: true });
+        const qEl = document.getElementById('stat-questions');
+        if (qEl) qEl.textContent = questionCount || 0;
 
-        // Live Sessions & Recent Activity
-        const { data: tests, error: testsError } = await supabaseClient.from('tests').select('*');
+        // 3. Show signed-in admin email badge
+        const adminEmailEl = document.getElementById('admin-email-badge');
+        if (adminEmailEl) adminEmailEl.textContent = localStorage.getItem('admin_email') || 'Admin';
+
+        // 4. Active Session display
+        if (typeof fetchActiveSession === 'function') {
+            const activeSess = await fetchActiveSession();
+            const sessEl = document.getElementById('current-session-badge');
+            if (sessEl && activeSess) sessEl.textContent = `Session ${activeSess}`;
+            const wofSession = document.getElementById('wof-session');
+            if (wofSession && activeSess) wofSession.value = activeSess;
+        }
+
+        // 5. Tests, Live Students & Chart Data
+        const { data: tests, error: testsError } = await supabaseClient
+            .from('tests')
+            .select('*')
+            .order('created_at', { ascending: false });
         if (testsError) throw testsError;
 
-        if (tests) {
-            activeProctoring = {};
-            tests.forEach(t => {
-                if (t.data && t.data.liveStudents) {
-                    Object.keys(t.data.liveStudents).forEach(emailKey => {
-                        const s = t.data.liveStudents[emailKey];
-                        if (s === null || s === 'null') return; // Clean Null Key Handling
-                        
-                        activeProctoring[emailKey] = {
-                            name: s.studentName || s.name || 'Unknown',
-                            email: emailKey,
-                            testCode: t.code,
-                            answered: s.answered || 0,
-                            total: s.total || 0,
-                            progress: `${s.answered || 0}/${s.total || 0}`,
-                            isMinimized: false
-                        };
-                    });
-                }
-            });
-            document.getElementById('stat-live').textContent = Object.keys(activeProctoring).length;
+        const allTests = tests || [];
+        let activeTestsCount = 0;
+        let completedTestsCount = 0;
+        activeProctoring = {};
 
-            // Populate Recent Feed
-            const feed = document.getElementById('recent-tests');
-            if (feed) {
-                const recent = tests.slice(0, 5);
-                if (recent.length > 0) {
-                    feed.innerHTML = recent.map(t => `
-                        <div class="p-4 bg-white/5 rounded-2xl border border-white/5 group hover:border-blue-500/30 transition-all cursor-pointer">
-                            <div class="flex justify-between items-start mb-1">
-                                <h5 class="text-sm font-bold text-white truncate">${t.data.name}</h5>
-                                <span class="text-[9px] font-black px-2 py-0.5 bg-blue-500/10 text-blue-500 rounded-full uppercase">${t.code}</span>
+        allTests.forEach(t => {
+            const d = t.data || {};
+            if (d.isActive === true || t.is_active === true) activeTestsCount++;
+            if (d.isActive === false || d.isActive === 'archived') completedTestsCount++;
+
+            if (d.liveStudents && typeof d.liveStudents === 'object') {
+                Object.keys(d.liveStudents).forEach(emailKey => {
+                    const s = d.liveStudents[emailKey];
+                    if (!s || s === 'null') return;
+                    activeProctoring[emailKey] = {
+                        name: s.studentName || s.name || 'Unknown',
+                        email: emailKey,
+                        testCode: t.code,
+                        answered: s.answered || 0,
+                        total: s.total || 0,
+                        progress: `${s.answered || 0}/${s.total || 0}`,
+                        isMinimized: false
+                    };
+                });
+            }
+        });
+
+        const liveEl = document.getElementById('stat-live');
+        if (liveEl) liveEl.textContent = activeTestsCount;
+        const totalTestsEl = document.getElementById('stat-total-tests');
+        if (totalTestsEl) totalTestsEl.textContent = completedTestsCount;
+
+        // Build real chart data from recent tests (up to 7)
+        const recentForChart = allTests.slice(0, 7).reverse();
+        chartLabels = recentForChart.map(t => (t.data?.name || t.code || 'Test').slice(0, 14));
+        chartData = recentForChart.map(t => Array.isArray(t.data?.students) ? t.data.students.length : 0);
+
+        // Populate Recent Feed
+        const feed = document.getElementById('recent-tests');
+        if (feed) {
+            const recent = allTests.slice(0, 5);
+            if (recent.length > 0) {
+                feed.innerHTML = recent.map(t => {
+                    const name = escapeHTML(t.data?.name || 'Untitled Test');
+                    const subs = Array.isArray(t.data?.students) ? t.data.students.length : 0;
+                    const isLive = t.data?.isActive === true || t.is_active === true;
+                    const statusBadge = isLive
+                        ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">LIVE</span>'
+                        : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">ENDED</span>';
+                    return `
+                        <a href="admin-results.html" class="block p-3.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-slate-50 transition-all">
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <h5 class="text-sm font-semibold text-slate-900 truncate">${name}</h5>
+                                ${statusBadge}
                             </div>
-                            <p class="text-[10px] text-slate-500 font-medium">${(t.data.students || []).length} Submissions</p>
-                        </div>
-                    `).join('');
-                } else {
-                    feed.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">No recent activity</p>`;
-                }
+                            <div class="flex items-center justify-between text-xs text-slate-500">
+                                <span class="font-mono font-semibold text-blue-600">${escapeHTML(t.code)}</span>
+                                <span>${subs} submission${subs === 1 ? '' : 's'}</span>
+                            </div>
+                        </a>
+                    `;
+                }).join('');
+            } else {
+                feed.innerHTML = `
+                    <div class="text-center py-8 px-4 border border-dashed border-slate-200 rounded-xl bg-slate-50">
+                        <p class="text-sm font-medium text-slate-600">No tests created yet</p>
+                        <p class="text-xs text-slate-400 mt-1">Create your first test to see activity here.</p>
+                    </div>`;
             }
         }
-        
-        const wofSession = document.getElementById('wof-session');
-        if (wofSession && typeof fetchActiveSession === 'function') {
-            wofSession.value = await fetchActiveSession();
-        }
-        
     } catch (err) {
         console.error('Dashboard init error:', err);
     }
 
-    // 2. Chart.js Trends
-    const ctx = document.getElementById('trendsChart').getContext('2d');
-    new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-            datasets: [{
-                label: 'Exam Attendance',
-                data: [12, 19, 3, 5, 2, 3], // Static for now as historical data isn't in DB yet
-                borderColor: '#3b82f6',
-                tension: 0.4,
-                fill: true,
-                backgroundColor: 'rgba(59, 130, 246, 0.1)'
-            }]
-        },
-        options: {
-            plugins: { legend: { display: false } },
-            scales: { y: { grid: { color: 'rgba(255,255,255,0.05)' } }, x: { grid: { display: false } } }
+    // 2. Chart.js (Real Data Only — no fake numbers)
+    const canvas = document.getElementById('trendsChart');
+    if (canvas) {
+        if (dashboardChartInstance) dashboardChartInstance.destroy();
+        const emptyMsg = document.getElementById('chart-empty-msg');
+        if (chartLabels.length === 0) {
+            if (emptyMsg) emptyMsg.classList.remove('hidden');
+            canvas.classList.add('hidden');
+        } else {
+            if (emptyMsg) emptyMsg.classList.add('hidden');
+            canvas.classList.remove('hidden');
+            const ctx = canvas.getContext('2d');
+            dashboardChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: chartLabels,
+                    datasets: [{
+                        label: 'Submissions',
+                        data: chartData,
+                        backgroundColor: 'rgba(37, 99, 235, 0.85)',
+                        borderRadius: 8,
+                        maxBarThickness: 48
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { precision: 0, color: '#64748b' },
+                            grid: { color: '#e2e8f0' }
+                        },
+                        x: {
+                            ticks: { color: '#64748b' },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
         }
-    });
+    }
 
     // 3. Supabase Realtime
     if (window.adminDashboardSub) supabaseClient.removeChannel(window.adminDashboardSub);
@@ -881,9 +974,171 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // --- STUDENTS LIST LOGIC ---
+let _cachedStudents = [];
+
+function openRegisterModal() {
+    const modal = document.getElementById('register-modal');
+    if (modal) modal.classList.remove('hidden');
+    const err = document.getElementById('reg-error');
+    if (err) err.classList.add('hidden');
+    const form = document.getElementById('admin-register-form');
+    if (form) form.reset();
+    const tradeEl = document.getElementById('reg-trade');
+    if (tradeEl) tradeEl.value = 'CSA';
+}
+
+function closeRegisterModal() {
+    const modal = document.getElementById('register-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function renderStudentsRows(students) {
+    const table = document.getElementById('student-table-body');
+    const countBadge = document.getElementById('student-count-badge');
+    if (!table) return;
+
+    if (countBadge) {
+        countBadge.textContent = `${students.length} Trainee${students.length === 1 ? '' : 's'}`;
+    }
+
+    if (!students || students.length === 0) {
+        table.innerHTML = `<tr><td colspan="5" class="px-6 py-12 text-center text-sm text-slate-400">No trainees found. Click <strong>Register Trainee</strong> to add one.</td></tr>`;
+        return;
+    }
+
+    table.innerHTML = students.map(s => {
+        const name = escapeHTML(s.name || 'No Name');
+        const regNo = escapeHTML((s.metadata && s.metadata.reg_no) || String(s.email || '').toUpperCase());
+        const dob = escapeHTML((s.metadata && s.metadata.dob) || s.password || 'N/A');
+        const trade = escapeHTML(s.trade || (s.metadata && s.metadata.trade) || 'CSA');
+        const session = escapeHTML(s.session || '2026-2027');
+        const key = escapeHTML(s.email || regNo.toLowerCase());
+        const id = escapeHTML(String(s.id || ''));
+
+        return `
+            <tr class="hover:bg-slate-50 transition-colors">
+                <td class="px-6 py-4 font-semibold text-sm text-slate-900">${name}</td>
+                <td class="px-6 py-4 font-mono text-sm font-semibold text-blue-700">${regNo}</td>
+                <td class="px-6 py-4 text-sm text-slate-600 font-mono">${dob}</td>
+                <td class="px-6 py-4">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold mr-1.5">${trade}</span>
+                    <span class="text-xs text-slate-500 font-medium">${session}</span>
+                </td>
+                <td class="px-6 py-4 text-right">
+                    <div class="inline-flex items-center gap-1">
+                        <button onclick="forceCloseApp('${key}', null)" class="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors" title="Force Disconnect">
+                            <i data-lucide="shield-off" class="w-4 h-4"></i>
+                        </button>
+                        <button onclick="deleteStudentRecord('${id}', '${name}')" class="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Delete Trainee">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+    lucide.createIcons();
+}
+
+function filterStudentsTable() {
+    const query = (document.getElementById('student-search')?.value || '').trim().toLowerCase();
+    if (!query) {
+        renderStudentsRows(_cachedStudents);
+        return;
+    }
+    const filtered = _cachedStudents.filter(s => {
+        const regNo = ((s.metadata && s.metadata.reg_no) || s.email || '').toLowerCase();
+        const trade = (s.trade || (s.metadata && s.metadata.trade) || 'CSA').toLowerCase();
+        return (s.name || '').toLowerCase().includes(query)
+            || regNo.includes(query)
+            || trade.includes(query);
+    });
+    renderStudentsRows(filtered);
+}
+
+async function adminRegisterStudent(e) {
+    e.preventDefault();
+    const name = document.getElementById('reg-name')?.value.trim();
+    const regNo = document.getElementById('reg-number')?.value.trim().toUpperCase();
+    const dob = document.getElementById('reg-dob')?.value.trim();
+    const trade = (document.getElementById('reg-trade')?.value || 'CSA').trim();
+    const session = document.getElementById('reg-session')?.value || '2026-2027';
+    const errBox = document.getElementById('reg-error');
+    const btn = document.getElementById('reg-submit-btn');
+
+    if (errBox) errBox.classList.add('hidden');
+    if (btn) { btn.disabled = true; btn.textContent = 'Registering...'; }
+
+    try {
+        const res = await fetch('/api/students/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, regNo, dob, trade, session })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            if (errBox) {
+                errBox.textContent = data.message || 'Failed to register trainee.';
+                errBox.classList.remove('hidden');
+            }
+            return;
+        }
+        closeRegisterModal();
+        showCustomAlert('Trainee registered successfully!', 'success');
+        await initStudentsList();
+    } catch (err) {
+        if (errBox) {
+            errBox.textContent = 'Network error. Please try again.';
+            errBox.classList.remove('hidden');
+        }
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Register'; }
+    }
+}
+
+async function deleteStudentRecord(id, name) {
+    if (!id) return;
+    if (!confirm(`Delete trainee "${name}"? This cannot be undone.`)) return;
+    try {
+        const { error } = await supabaseClient.from('students').delete().eq('id', id);
+        if (error) throw error;
+        showCustomAlert('Trainee deleted successfully.', 'success');
+        await initStudentsList();
+    } catch (err) {
+        showCustomAlert('Failed to delete trainee: ' + err.message, 'error');
+    }
+}
+
 async function initStudentsList() {
     const table = document.getElementById('student-table-body');
     if (!table) return;
+
+    const adminEmailEl = document.getElementById('admin-email-badge');
+    if (adminEmailEl) adminEmailEl.textContent = localStorage.getItem('admin_email') || 'Admin';
+
+    // Populate session dropdowns dynamically
+    try {
+        const { data: sessions } = await supabaseClient.from('sessions').select('name, is_active').order('created_at', { ascending: false });
+        if (sessions && sessions.length > 0) {
+            const filterEl = document.getElementById('session-filter');
+            const currentFilter = filterEl?.value || 'All';
+            if (filterEl && filterEl.options.length <= 1) {
+                sessions.forEach(s => {
+                    const opt = document.createElement('option');
+                    opt.value = s.name;
+                    opt.textContent = s.name;
+                    filterEl.appendChild(opt);
+                });
+                filterEl.value = currentFilter;
+            }
+            const regSessionEl = document.getElementById('reg-session');
+            if (regSessionEl) {
+                regSessionEl.innerHTML = sessions.map(s =>
+                    `<option value="${escapeHTML(s.name)}" ${s.is_active ? 'selected' : ''}>${escapeHTML(s.name)}</option>`
+                ).join('');
+            }
+        }
+    } catch (_) {}
 
     try {
         let query = supabaseClient.from('students').select('*').order('created_at', { ascending: false });
@@ -894,36 +1149,11 @@ async function initStudentsList() {
         const { data: students, error } = await query;
         if (error) throw error;
 
-        if (!students || students.length === 0) {
-            table.innerHTML = `<tr><td colspan="5" class="px-8 py-10 text-center text-slate-500">No students registered yet.</td></tr>`;
-            return;
-        }
-
-        table.innerHTML = students.map(s => `
-            <tr class="group hover:bg-white/[0.02] transition-all">
-                <td class="px-8 py-6">
-                    <p class="font-bold text-white">${s.name || 'No Name'}</p>
-                    <p class="text-xs text-slate-500">${s.email}</p>
-                </td>
-                <td class="px-8 py-6 text-sm font-medium text-slate-400">${s.trade || 'N/A'}</td>
-                <td class="px-8 py-6 text-sm font-medium text-slate-400">${new Date(s.created_at).getFullYear()}</td>
-                <td class="px-8 py-6">
-                    <div class="flex items-center gap-3">
-                        <span id="pass-${s.id}" data-pass="${s.password || '******'}" class="text-xs font-mono text-slate-500">••••••••</span>
-                        <button onclick="togglePassword('pass-${s.id}')" class="text-slate-600 hover:text-blue-500"><i data-lucide="eye" class="w-4 h-4"></i></button>
-                    </div>
-                </td>
-                <td class="px-8 py-6 text-right">
-                    <button onclick="forceCloseApp('${s.email}', null)" class="p-2 text-slate-600 hover:text-red-500" title="Force Disconnect">
-                        <i data-lucide="shield-off" class="w-5 h-5"></i>
-                    </button>
-                </td>
-            </tr>
-        `).join('');
-        lucide.createIcons();
+        _cachedStudents = students || [];
+        filterStudentsTable();
     } catch (err) {
         console.error('Students fetch error:', err);
-        table.innerHTML = `<tr><td colspan="5" class="px-8 py-10 text-center text-red-500">Error loading students.</td></tr>`;
+        table.innerHTML = `<tr><td colspan="5" class="px-6 py-10 text-center text-sm text-red-500">Error loading students.</td></tr>`;
     }
 }
 
