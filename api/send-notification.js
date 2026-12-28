@@ -1,16 +1,22 @@
 const { GoogleAuth } = require('google-auth-library');
+const { createClient } = require('@supabase/supabase-js');
 
 module.exports = async (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-    if (req.method === 'OPTIONS') return res.status(200).end();
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+
+    const authHeader = String(req.headers.authorization || '');
+    const accessToken = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!accessToken || !process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) return res.status(401).json({ error: 'Admin sign-in required.' });
+    try {
+        const authClient = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data, error } = await authClient.auth.getUser(accessToken);
+        const ids = (process.env.ADMIN_USER_IDS || '').split(',').map(v => v.trim());
+        if (error || !data?.user || !(ids.includes(data.user.id) || data.user.app_metadata?.role === 'admin')) return res.status(403).json({ error: 'Admin access required.' });
+    } catch (_) { return res.status(401).json({ error: 'Invalid admin session.' }); }
 
     try {
         const { fcm_tokens, title, message } = req.body;
-        if (!fcm_tokens || !Array.isArray(fcm_tokens) || fcm_tokens.length === 0) {
+        if (!fcm_tokens || !Array.isArray(fcm_tokens) || fcm_tokens.length === 0 || fcm_tokens.length > 500) {
             return res.status(400).json({ error: 'Missing or invalid fcm_tokens array' });
         }
 
@@ -36,7 +42,6 @@ module.exports = async (req, res) => {
 
         let successCount = 0;
         let failureCount = 0;
-        const failedTokens = [];
 
         for (const token of fcm_tokens) {
             try {
@@ -59,14 +64,12 @@ module.exports = async (req, res) => {
                 if (response.ok) successCount++;
                 else {
                     failureCount++;
-                    failedTokens.push(token);
                 }
             } catch (networkErr) {
                 failureCount++;
-                failedTokens.push(token);
             }
         }
-        return res.status(200).json({ success: true, successCount, failureCount, failedTokens });
+        return res.status(200).json({ success: true, successCount, failureCount });
     } catch (error) {
         console.error("Fatal Notification Error:", error);
         return res.status(500).json({ error: 'Internal Server Error' });

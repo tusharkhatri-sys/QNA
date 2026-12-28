@@ -25,9 +25,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         studentData.name = session.user.user_metadata?.full_name || 'Trainee';
         studentData.trade = session.user.user_metadata?.trade || 'COPA';
         studentData.session_id = session.user.user_metadata?.session_id || '';
+
+        const profileResponse = await fetch('/api/students/profile', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+            body: JSON.stringify(studentData)
+        });
+        if (!profileResponse.ok) throw new Error('Student profile could not be loaded.');
         
         // Save to localStorage for quiz.js to use
         localStorage.setItem('studentData', JSON.stringify(studentData));
+        localStorage.setItem('loggedInStudent', JSON.stringify({ ...studentData, accessToken: session.access_token, tokenType: 'supabase' }));
 
         // Render Header
         document.getElementById('header-name').textContent = studentData.name;
@@ -57,11 +65,9 @@ async function logout() {
 async function fetchLiveAssessments() {
     const container = document.getElementById('live-tests-container');
     try {
-        const { data: tests, error } = await supabaseClient
-            .from('tests')
-            .select('code, session, data');
-            
-        if (error) throw error;
+        const response = await fetch('/api/tests');
+        if (!response.ok) throw new Error('Test list unavailable');
+        const tests = await response.json();
         
         // FIX BUG-019: Filter locally to handle both string 'active' and boolean true
         const activeTests = tests.filter(t => t.data?.isActive === 'active' || t.data?.isActive === true);
@@ -79,7 +85,7 @@ async function fetchLiveAssessments() {
         container.innerHTML = relevantTests.map(t => {
             // FIX BUG-010: Test name is stored as t.data.name, not t.data.testName
             const testName = t.data.name || t.data.testName || `Institutional Exam (${t.code})`;
-            const questionsCount = t.data.questions ? t.data.questions.length : 0;
+            const questionsCount = t.questionCount || 0;
             const duration = t.data.duration ? `${t.data.duration} Mins` : 'No Limit';
             
             return `
@@ -111,27 +117,15 @@ async function fetchLiveAssessments() {
 
 window.joinLiveTest = async function(code) {
     try {
-        const { data: dbTest, error } = await supabaseClient.from('tests').select('data').eq('code', code).single();
-        if (error || !dbTest) {
+        const response = await fetch(`/api/tests/${encodeURIComponent(code)}`, {
+            headers: { Authorization: `Bearer ${studentData.accessToken || ''}` }
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success || !result.test) {
             alert("Invalid or expired test.");
             return;
         }
-        
-        const testData = { code, ...dbTest.data };
-        
-        // Block Re-joining
-        const hasSubmitted = testData.students && testData.students.some(s => 
-            s.studentEmail === studentData.email || 
-            s.studentName === studentData.email ||
-            s.studentEmail === studentData.name ||
-            s.studentName === studentData.name
-        );
-        const inLive = testData.liveStudents && (testData.liveStudents[studentData.email] || testData.liveStudents[studentData.name]);
-        
-        if (hasSubmitted || inLive) {
-            alert("You have already started or submitted this test. If you need to retest, ask the admin to allow a retest.");
-            return;
-        }
+        const testData = result.test;
 
         localStorage.removeItem('practiceMode');
         localStorage.removeItem('practiceTopic');
@@ -175,12 +169,13 @@ async function processLastResults() {
         let actualTotal = res.total;
         
         if (!isPractice && res.testCode) {
-            const { data: dbTest } = await supabaseClient.from('tests').select('is_published, data').eq('code', res.testCode).single();
-            if (dbTest) {
-                is_published = dbTest.is_published;
-                if (dbTest.data && dbTest.data.questions) {
-                    actualTotal = dbTest.data.questions.length;
-                }
+            const response = await fetch(`/api/tests/${encodeURIComponent(res.testCode)}/status`, {
+                headers: { Authorization: `Bearer ${studentData.accessToken || ''}` }
+            });
+            if (response.ok) {
+                const dbTest = await response.json();
+                is_published = dbTest.isPublished;
+                if (dbTest.questionCount) actualTotal = dbTest.questionCount;
             }
             
             // Auto lock out
@@ -231,12 +226,14 @@ async function renderHistory() {
 
     // Dynamic publish check for Institutional Exams
     const nonPracticeCodes = instTests.filter(h => h.testCode).map(h => h.testCode);
-    let publishedMap = {};
-    if (nonPracticeCodes.length > 0) {
-        const { data: dbTests } = await supabaseClient.from('tests').select('code, is_published').in('code', [...new Set(nonPracticeCodes)]);
-        if (dbTests) {
-            dbTests.forEach(t => publishedMap[t.code] = t.is_published);
-        }
+    const publishedMap = {};
+    for (const code of [...new Set(nonPracticeCodes)]) {
+        try {
+            const response = await fetch(`/api/tests/${encodeURIComponent(code)}/status`, {
+                headers: { Authorization: `Bearer ${studentData.accessToken || ''}` }
+            });
+            if (response.ok) publishedMap[code] = !!(await response.json()).isPublished;
+        } catch (_) { /* Keep the locally cached published state if offline. */ }
     }
 
     // Render Institutional Exams

@@ -1,29 +1,22 @@
 // ============================================================
-// QNA SAFE LOCKDOWN BROWSER — main.js
-// Enterprise-grade exam browser with kiosk mode & security locks
+// QNA SAFE BROWSER — main process
 // ============================================================
 
-const { app, BrowserWindow, globalShortcut, session, dialog, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, session, dialog, Menu, ipcMain } = require('electron');
 const path = require('path');
+const { isAllowedStudentNavigation, createWindowOptions } = require('./desktop-policy');
+const { createExitController } = require('./exit-controller');
 
 // ─── DEV MODE FLAG ──────────────────────────────────────────
-// Pass --dev via CLI to run in a normal resizable window.
-//   npm run start:dev   (or: npx electron . --dev)
-// Without the flag, full lockdown/kiosk mode is active.
+// Development uses a local test server. Set QNA_EXAM_URL to select its port.
 const DEV_MODE = process.argv.includes('--dev');
 
-// ─── CONFIGURATION ───────────────────────────────────────────────
-const EXAM_URL = 'https://qnacopa.vercel.app/pages/auth.html';
-const ADMIN_DASHBOARD_URL = 'https://qnacopa.vercel.app/pages/admin-login.html';
+// The packaged app starts directly on the student exam entry page.
+const EXAM_URL = DEV_MODE
+    ? (process.env.QNA_EXAM_URL || 'http://127.0.0.1:44173/pages/student-auth.html')
+    : 'https://qnacopa.vercel.app/pages/student-auth.html';
 const CUSTOM_USER_AGENT = 'QnaCopa-Safe-Browser-v1';
 const APP_TITLE = 'QNA Safe Browser';
-
-// Paths where the user is allowed to completely close the safe browser
-const ALLOWED_EXIT_PATHS = [
-    '/pages/landing.html', '/pages/auth.html', '/auth.html', '/landing.html',
-    '/pages/landing', '/pages/auth', '/auth', '/landing', '/pages/student.html', '/student.html',
-    '/pages/student-auth.html', '/student-auth.html', '/pages/student-register.html', '/student-register.html'
-];
 
 // ─── AUTO-UPDATER (Ready to enable) ─────────────────────────
 // Uncomment the lines below when you set up GitHub Releases:
@@ -39,89 +32,61 @@ if (!gotTheLock) {
 }
 
 let mainWindow = null;
+let exitController = null;
 
 // ─── REMOVE APPLICATION MENU ────────────────────────────────
 Menu.setApplicationMenu(null);
 
-// ─── CREATE LOCKDOWN WINDOW ─────────────────────────────────
-function createLockdownWindow() {
-    mainWindow = new BrowserWindow({
-        // ── Window mode: dev = normal window, prod = kiosk ──
-        fullscreen: !DEV_MODE,
-        kiosk: !DEV_MODE,
-        alwaysOnTop: !DEV_MODE,
+// ─── CREATE A NORMAL WINDOWS APPLICATION WINDOW ────────────
+function createExamWindow() {
+    mainWindow = new BrowserWindow(createWindowOptions({
+        preloadPath: path.join(__dirname, 'preload.js'),
+        title: DEV_MODE ? APP_TITLE + ' [DEV]' : APP_TITLE
+    }));
 
-        // ── Chrome: dev = normal frame, prod = frameless ──
-        frame: DEV_MODE,
-        titleBarStyle: DEV_MODE ? 'default' : 'hidden',
-        closable: DEV_MODE,
-        minimizable: DEV_MODE,
-        maximizable: DEV_MODE,
-        resizable: DEV_MODE,
-        movable: DEV_MODE,
-        skipTaskbar: !DEV_MODE,
-
-        // Dev-mode window size (ignored in kiosk)
-        width: DEV_MODE ? 1200 : undefined,
-        height: DEV_MODE ? 800 : undefined,
-
-        // Security settings
-        webPreferences: {
-            preload: path.join(__dirname, 'preload.js'),
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: false,  // Required for contextBridge IPC
-            devTools: false,
-            webSecurity: true,
-            allowRunningInsecureContent: false,
-            navigateOnDragDrop: false,
-            spellcheck: false
-        },
-
-        // Visual
-        backgroundColor: '#0f172a',
-        title: DEV_MODE ? APP_TITLE + ' [DEV]' : APP_TITLE,
-        show: false,
-        autoHideMenuBar: !DEV_MODE
+    exitController = createExitController({
+        showPrompt: () => dialog.showMessageBox(mainWindow, {
+            type: 'question',
+            buttons: ['Keep QNA Open', 'Exit QNA Safe Browser'],
+            defaultId: 0,
+            cancelId: 0,
+            title: 'Exit QNA Safe Browser?',
+            message: 'Do you want to close QNA Safe Browser?',
+            detail: 'Any answer that has not reached the server may not be saved.',
+            noLink: true
+        }),
+        closeWindow: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+        }
     });
 
     // ─── SET CUSTOM USER-AGENT ──────────────────────────────
     mainWindow.webContents.setUserAgent(CUSTOM_USER_AGENT);
 
-    // ─── LOAD EXAM URL ──────────────────────────────────────
-    if (DEV_MODE) {
-        mainWindow.loadFile(path.join(__dirname, '../public/pages/student-auth.html'));
-    } else {
-        mainWindow.loadURL(EXAM_URL);
-    }
+    mainWindow.loadURL(EXAM_URL);
 
     // Show window when page is ready (prevents white flash)
     mainWindow.webContents.once('did-finish-load', function () {
         mainWindow.show();
-        mainWindow.focus();
-        if (!DEV_MODE) {
-            mainWindow.setAlwaysOnTop(true, 'screen-saver');
-        }
 
         // Open DevTools call removed as per user request
         if (DEV_MODE) {
-            console.log('\n  🔧 DEV MODE ACTIVE — kiosk/security locks disabled\n');
+            console.log('\n  🔧 DEV MODE ACTIVE — normal window behavior; server authorization remains active\n');
         }
 
         // Auto-updater check (uncomment when ready)
         // autoUpdater.checkForUpdatesAndNotify();
     });
 
-    // ─── BLOCK ALL NAVIGATION AWAY FROM EXAM ────────────────
+    // ─── ALLOW ONLY REQUIRED STUDENT ROUTES ─────────────────
     mainWindow.webContents.on('will-navigate', function (event, url) {
-        if (DEV_MODE) return; // Skip in dev mode
-
-        // Allow navigation within same origin
-        var examOrigin = new URL(EXAM_URL).origin;
-        var targetOrigin = new URL(url).origin;
-        if (targetOrigin !== examOrigin) {
+        if (!isAllowedStudentNavigation(url, EXAM_URL)) {
             event.preventDefault();
         }
+    });
+
+    mainWindow.webContents.on('will-redirect', function (event, url) {
+        if (!isAllowedStudentNavigation(url, EXAM_URL)) event.preventDefault();
     });
 
     // Block new window/tab (window.open, target="_blank")
@@ -134,121 +99,22 @@ function createLockdownWindow() {
         event.preventDefault();
     });
 
-    // ─── HANDLE WINDOW CLOSE ATTEMPT ────────────────────────
+    // ─── ONE ASYNC EXIT FLOW FOR BUTTON AND TITLE BAR ───────
     mainWindow.on('close', function (event) {
-        // In dev mode, close instantly without confirmation
-        if (DEV_MODE) return;
-
+        if (exitController.isExitConfirmed()) return;
         event.preventDefault();
-        var response = dialog.showMessageBoxSync(mainWindow, {
-            type: 'warning',
-            buttons: ['Cancel', 'Exit Exam'],
-            defaultId: 0,
-            title: 'QNA Safe Browser',
-            message: 'Are you sure you want to exit the exam?',
-            detail: 'WARNING: Leaving the exam browser may result in your test being marked as incomplete. Only exit if you have submitted your test.',
-            noLink: true
+        void exitController.requestExit().then(result => {
+            if (!result.ok) console.error('Exit confirmation could not be displayed.');
         });
-
-        if (response === 1) {
-            // User confirmed exit
-            mainWindow.destroy();
-            app.quit();
-        }
     });
 
-    // ─── PREVENT FOCUS LOSS (production only) ───────────────
-    if (!DEV_MODE) {
-        mainWindow.on('blur', function () {
-            if (mainWindow && !mainWindow.isDestroyed()) {
-                mainWindow.focus();
-                mainWindow.setAlwaysOnTop(true, 'screen-saver');
-            }
-        });
-    }
+    mainWindow.on('closed', function () { mainWindow = null; });
 
     // Handle crashed renderer
     mainWindow.webContents.on('render-process-gone', function (event, details) {
-        dialog.showErrorBox('QNA Safe Browser Error', 'The browser encountered an error. Restarting...');
-        if (DEV_MODE) {
-            mainWindow.loadFile(path.join(__dirname, '../public/pages/student-auth.html'));
-        } else {
-            mainWindow.loadURL(EXAM_URL);
-        }
-    });
-}
-
-// ─── REGISTER SECURITY SHORTCUTS ────────────────────────────
-function registerSecurityLocks() {
-    // Block ALL dangerous keyboard shortcuts
-    var blockedShortcuts = [
-        // Window management
-        'Alt+Tab',
-        'Alt+F4',
-        'Alt+Escape',
-        'Alt+Space',
-
-        // Task manager / System
-        'Control+Shift+Escape',
-        'Control+Alt+Delete',
-
-        // Developer tools
-        'Control+Shift+I',
-        'Control+Shift+J',
-        'Control+Shift+C',
-        'F12',
-
-        // Browser shortcuts
-        'Control+T',        // New tab
-        'Control+N',        // New window
-        'Control+W',        // Close tab
-        'Control+Q',        // Quit
-        'Control+R',        // Refresh (optional — you may want to allow this)
-        'Control+Shift+R',  // Hard refresh
-        'Control+L',        // Address bar
-        'Control+D',        // Bookmark
-        'Control+H',        // History
-        'Control+J',        // Downloads
-        'Control+P',        // Print
-        'Control+S',        // Save
-        'Control+U',        // View source
-        'Control+G',        // Find next
-        'Control+F',        // Find (optional)
-        'F5',               // Refresh
-        'F11',              // Fullscreen toggle
-
-        // Windows key combinations
-        'Super+D',          // Show desktop
-        'Super+E',          // File explorer
-        'Super+R',          // Run dialog
-        'Super+L',          // Lock screen
-        'Super+Tab',        // Task view
-        'Super+Up',
-        'Super+Down',
-        'Super+Left',
-        'Super+Right',
-
-        // Clipboard (optional — may want to allow for exam)
-        // 'Control+C',
-        // 'Control+V',
-        // 'Control+X',
-
-        // Screenshot
-        'PrintScreen',
-        'Alt+PrintScreen',
-        'Super+Shift+S',    // Windows Snipping Tool
-        'Control+PrintScreen'
-    ];
-
-    blockedShortcuts.forEach(function (shortcut) {
-        try {
-            globalShortcut.register(shortcut, function () {
-                // Silently block — do nothing
-                return;
-            });
-        } catch (e) {
-            // Some shortcuts may not be registerable on all platforms
-            console.log('Could not register shortcut: ' + shortcut);
+        console.error('Renderer stopped:', details.reason);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            dialog.showErrorBox('QNA Safe Browser Error', 'The page stopped responding. You can reload it with Ctrl+R or close the app with the window controls.');
         }
     });
 }
@@ -265,12 +131,17 @@ function setupSessionSecurity() {
         }
 
         var requestUrl = details.url;
+        var parsed;
+        try { parsed = new URL(requestUrl); } catch (_) {
+            callback({ cancel: true });
+            return;
+        }
         var examOrigin = new URL(EXAM_URL).origin;
 
         // Allow data URIs, blob URIs, and same-origin requests
         if (requestUrl.startsWith('data:') ||
             requestUrl.startsWith('blob:') ||
-            requestUrl.startsWith(examOrigin)) {
+            (parsed.protocol === 'https:' && parsed.origin === examOrigin)) {
             callback({ cancel: false });
             return;
         }
@@ -289,86 +160,43 @@ function setupSessionSecurity() {
             'vercel-insights.com'
         ];
 
-        var isAllowed = allowedDomains.some(function (domain) {
-            return requestUrl.includes(domain);
+        var isAllowed = parsed.protocol === 'https:' && allowedDomains.some(function (domain) {
+            return parsed.hostname === domain || parsed.hostname.endsWith('.' + domain);
         });
 
         callback({ cancel: !isAllowed });
     });
 
-    // Set custom user agent for all requests
+    // The remote exam page has no need for browser permissions such as camera,
+    // microphone, geolocation or notifications. Deny by default.
+    session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
+
+    // Compatibility markers only; server authorization must come from signed
+    // student sessions and exam checks, not from a client-controlled marker.
     session.defaultSession.webRequest.onBeforeSendHeaders(function (details, callback) {
         details.requestHeaders['User-Agent'] = CUSTOM_USER_AGENT;
+        details.requestHeaders['X-QNA-Exam-Client'] = 'windows-electron';
         callback({ cancel: false, requestHeaders: details.requestHeaders });
     });
 }
 
-// ─── IPC: EXIT BROWSER FROM AUTH PAGE ───────────────────────
-ipcMain.on('exit-app', function () {
-    app.quit();
-});
-
-ipcMain.on('close-app', function () {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-
-    var currentUrl = mainWindow.webContents.getURL();
-    var isOnAuthPage = ALLOWED_EXIT_PATHS.some(function (p) {
-        return currentUrl.includes(p);
-    });
-
-    if (isOnAuthPage) {
-        // User is on login/register — safe to exit
-        mainWindow.destroy();
-        app.quit();
-    } else {
-        // User is on exam/quiz page — block the exit request
-        console.log('Exit blocked: user is not on auth page. Current URL: ' + currentUrl);
+// ─── IPC: VISIBLE EXIT CONTROL ──────────────────────────────
+ipcMain.handle('request-exit', async function (event) {
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+        return { ok: false, exited: false, reason: 'window-unavailable' };
     }
+    return exitController.requestExit();
 });
 
 // ─── APP LIFECYCLE ──────────────────────────────────────────
 app.whenReady().then(function () {
     setupSessionSecurity();
-    createLockdownWindow();
-    // Skip shortcut blocking in dev mode so Alt+Tab, F12 etc. work normally
-    if (!DEV_MODE) {
-        registerSecurityLocks();
-    }
-
-    // Critical Backup: globalShortcut for Ctrl+Shift+X or Escape
-    globalShortcut.register('CommandOrControl+Shift+X', function () {
-        app.quit();
-    });
-    globalShortcut.register('Escape', function () {
-        app.quit();
-    });
+    createExamWindow();
 });
 
-// Second instance tried to launch — focus existing window
-app.on('second-instance', function () {
-    if (mainWindow) {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.focus();
-    }
-});
-
-// Prevent all windows from being closed without confirmation
 app.on('window-all-closed', function () {
     app.quit();
-});
-
-// Re-register shortcuts when app regains focus (production only)
-if (!DEV_MODE) {
-    app.on('browser-window-focus', function () {
-        if (!globalShortcut.isRegistered('Alt+Tab')) {
-            registerSecurityLocks();
-        }
-    });
-}
-
-// Clean up shortcuts on quit
-app.on('will-quit', function () {
-    globalShortcut.unregisterAll();
 });
 
 // ─── AUTO-UPDATER EVENTS (Uncomment when ready) ─────────────

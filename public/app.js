@@ -473,7 +473,7 @@ async function submitAuth() {
         
         if (data.success) {
             if (authMode === 'login') {
-                loggedInStudent = data.student;
+                loggedInStudent = { ...data.student, accessToken: data.accessToken };
                 localStorage.setItem('loggedInStudent', JSON.stringify(loggedInStudent));
                 const nameInput = document.getElementById('student-name-input');
                 if (nameInput) nameInput.value = loggedInStudent.name;
@@ -1311,7 +1311,9 @@ async function showStudentHistory() {
     document.getElementById('student-history-modal').style.display = 'flex';
     
     try {
-        const res = await fetch(`${API_URL}/students/${encodeURIComponent(loggedInStudent.email)}/history`);
+        const res = await fetch(`${API_URL}/students/${encodeURIComponent(loggedInStudent.email)}/history`, {
+            headers: { Authorization: `Bearer ${loggedInStudent.accessToken || ''}` }
+        });
         const history = await res.json();
         
         let html = '';
@@ -1409,7 +1411,7 @@ async function showLeaderboard() {
             // Find current student's rank
             let myRank = -1;
             if (loggedInStudent) {
-                myRank = leaderboard.findIndex(l => l.email === loggedInStudent.email);
+                myRank = leaderboard.findIndex(l => l.name === loggedInStudent.name);
             }
             
             html = leaderboard.map((l, i) => {

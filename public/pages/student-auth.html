@@ -172,7 +172,7 @@
                 }
 
                 // Store trainee session for exam joining
-                localStorage.setItem('loggedInStudent', JSON.stringify(data.student));
+                localStorage.setItem('loggedInStudent', JSON.stringify({ ...data.student, accessToken: data.accessToken }));
                 if (testCode) {
                     window.location.href = `quiz.html?code=${encodeURIComponent(testCode)}`;
                 } else {

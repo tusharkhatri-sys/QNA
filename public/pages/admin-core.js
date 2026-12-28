@@ -2,6 +2,7 @@
 
 // --- CUSTOM ALERT UI OVERRIDE ---
 window.alert = function(message) {
+    message = String(message ?? '');
     let alertContainer = document.getElementById('admin-custom-alert');
     if (!alertContainer) {
         alertContainer = document.createElement('div');
@@ -15,10 +16,14 @@ window.alert = function(message) {
     
     const alertBox = document.createElement('div');
     alertBox.className = `p-4 border-l-4 shadow-lg rounded-r-md transform transition-all duration-300 translate-x-full ${bgColor} min-w-[300px] flex justify-between items-start bg-white`;
-    alertBox.innerHTML = `
-        <p class="font-bold text-sm mr-4">${message}</p>
-        <button onclick="this.parentElement.remove()" class="text-gray-400 hover:text-gray-900 font-bold">&times;</button>
-    `;
+    const text = document.createElement('p');
+    text.className = 'font-bold text-sm mr-4';
+    text.textContent = message;
+    const close = document.createElement('button');
+    close.className = 'text-gray-400 hover:text-gray-900 font-bold';
+    close.textContent = '×';
+    close.addEventListener('click', () => alertBox.remove());
+    alertBox.append(text, close);
     
     alertContainer.appendChild(alertBox);
     setTimeout(() => alertBox.classList.remove('translate-x-full'), 10);
@@ -32,6 +37,7 @@ window.alert = function(message) {
 };
 
 window.showCustomAlert = function(message, type) {
+    message = String(message ?? '');
     let alertContainer = document.getElementById('admin-custom-alert');
     if (!alertContainer) {
         alertContainer = document.createElement('div');
@@ -45,10 +51,14 @@ window.showCustomAlert = function(message, type) {
     
     const alertBox = document.createElement('div');
     alertBox.className = `p-4 border-l-4 shadow-lg rounded-r-md transform transition-all duration-300 translate-x-full ${bgColor} min-w-[300px] flex justify-between items-start bg-white`;
-    alertBox.innerHTML = `
-        <p class="font-bold text-sm mr-4">${message}</p>
-        <button onclick="this.parentElement.remove()" class="text-gray-400 hover:text-gray-900 font-bold">&times;</button>
-    `;
+    const text = document.createElement('p');
+    text.className = 'font-bold text-sm mr-4';
+    text.textContent = message;
+    const close = document.createElement('button');
+    close.className = 'text-gray-400 hover:text-gray-900 font-bold';
+    close.textContent = '×';
+    close.addEventListener('click', () => alertBox.remove());
+    alertBox.append(text, close);
     
     alertContainer.appendChild(alertBox);
     setTimeout(() => alertBox.classList.remove('translate-x-full'), 10);
@@ -61,7 +71,7 @@ window.showCustomAlert = function(message, type) {
     }, 4000);
 };
 // --- SECURITY CHECK (Supabase Auth) ---
-(async function verifyAdminSession() {
+const adminSessionReady = (async function verifyAdminSession() {
     if (window.location.href.includes('admin-login.html')) return;
     try {
         if (typeof supabaseClient === 'undefined') {
@@ -88,7 +98,7 @@ window.showCustomAlert = function(message, type) {
         console.warn('Admin auth verification failed:', e);
         window.location.href = 'admin-login.html';
     }
-})();
+    })();
 
 let activeProctoring = {};
 
@@ -344,12 +354,12 @@ function renderLiveTable() {
         return `
             <tr class="hover:bg-gray-50 transition-colors border-b border-gray-100">
                 <td class="px-6 py-4">
-                    <div class="font-bold text-gray-900">${s.name}</div>
-                    <div class="text-[11px] text-gray-500">${s.email}</div>
+                    <div class="font-bold text-gray-900">${escapeHTML(s.name)}</div>
+                    <div class="text-[11px] text-gray-500">${escapeHTML(s.email)}</div>
                 </td>
                 <td class="px-6 py-4">
-                    <div class="font-medium text-gray-800 text-sm">${testName}</div>
-                    <div class="text-[10px] text-gray-400 font-mono">${s.testCode}</div>
+                    <div class="font-medium text-gray-800 text-sm">${escapeHTML(testName)}</div>
+                    <div class="text-[10px] text-gray-400 font-mono">${escapeHTML(s.testCode)}</div>
                 </td>
                 <td class="px-6 py-4 text-xs font-medium text-gray-600">
                     ${new Date(s.startTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
@@ -365,10 +375,10 @@ function renderLiveTable() {
                 <td class="px-6 py-4">${statusBadge}</td>
                 <td class="px-6 py-4 text-right">
                     <div class="flex flex-col gap-1 items-end">
-                        <button onclick="forceCloseApp('${s.email}', '${s.testCode}')" class="px-3 py-1.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 rounded font-bold text-xs flex items-center gap-1 transition-colors">
+                        <button onclick="forceCloseApp(decodeURIComponent('${safeInlineArg(s.email)}'), '${safeInlineArg(s.testCode)}')" class="px-3 py-1.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 rounded font-bold text-xs flex items-center gap-1 transition-colors">
                             <i data-lucide="shield-off" class="w-3 h-3"></i> Terminate
                         </button>
-                        <button onclick="allowRetest('${s.testCode}', '${s.email}')" class="px-3 py-1.5 bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 rounded font-bold text-xs flex items-center gap-1 transition-colors">
+                        <button onclick="allowRetest('${safeInlineArg(s.testCode)}', decodeURIComponent('${safeInlineArg(s.email)}'))" class="px-3 py-1.5 bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 rounded font-bold text-xs flex items-center gap-1 transition-colors">
                             <i data-lucide="rotate-ccw" class="w-3 h-3"></i> Retest
                         </button>
                     </div>
@@ -400,9 +410,9 @@ function renderSubmittedTable(submittedList) {
         return `
             <tr class="hover:bg-gray-50 transition-colors border-b border-gray-100">
                 <td class="px-6 py-4">
-                    <div class="font-bold text-gray-900">${s.studentName || 'Unknown'}</div>
+                    <div class="font-bold text-gray-900">${escapeHTML(s.studentName || 'Unknown')}</div>
                 </td>
-                <td class="px-6 py-4 text-xs text-gray-500">${s.studentEmail || 'N/A'}</td>
+                <td class="px-6 py-4 text-xs text-gray-500">${escapeHTML(s.studentEmail || 'N/A')}</td>
                 <td class="px-6 py-4">
                     <div class="font-medium text-gray-800 text-sm">${s.testName || s.testCode}</div>
                     <div class="text-[10px] text-gray-400 font-mono">${s.testCode}</div>
@@ -415,7 +425,7 @@ function renderSubmittedTable(submittedList) {
                 <td class="px-6 py-4 text-right">
                     <div class="flex gap-1 justify-end">
                         ${s.detailedResults ? `<button onclick="viewLiveDetailedResult(${index})" class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 rounded font-bold text-xs flex items-center gap-1 transition-colors"><i data-lucide="eye" class="w-3 h-3"></i> View</button>` : '<span class="text-xs text-gray-400">N/A</span>'}
-                        <button onclick="allowRetest('${s.testCode}', '${s.studentEmail}')" class="px-3 py-1.5 bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 rounded font-bold text-xs flex items-center gap-1 transition-colors"><i data-lucide="rotate-ccw" class="w-3 h-3"></i> Retest</button>
+                        <button onclick="allowRetest('${safeInlineArg(s.testCode)}', decodeURIComponent('${safeInlineArg(s.studentEmail)}'))" class="px-3 py-1.5 bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 rounded font-bold text-xs flex items-center gap-1 transition-colors"><i data-lucide="rotate-ccw" class="w-3 h-3"></i> Retest</button>
                     </div>
                 </td>
             </tr>
@@ -532,8 +542,33 @@ async function loadLiveSessions() {
 // --- TEST MANAGER LOGIC ---
 let currentStep = 1;
 let testConfig = { topics: {} };
+let ADMIN_QUESTION_BANK = [];
+
+async function loadAdminQuestionBank() {
+    try {
+        const response = await adminFetch('/api/questions');
+        const payload = await response.json();
+        if (!response.ok || !payload.success) throw new Error(payload.message || 'Question bank unavailable');
+        const grouped = new Map();
+        for (const row of payload.questions || []) {
+            const topic = row.topic || 'General';
+            if (!grouped.has(topic)) grouped.set(topic, []);
+            grouped.get(topic).push({
+                q: row.question_text,
+                o: [row.option_a, row.option_b, row.option_c, row.option_d],
+                a: ['a', 'b', 'c', 'd'].indexOf(String(row.correct_option).toLowerCase()),
+                qid: row.id
+            });
+        }
+        ADMIN_QUESTION_BANK = [...grouped.entries()].map(([topic, questions]) => ({ topic, questions }));
+    } catch (err) {
+        ADMIN_QUESTION_BANK = [];
+        console.error('Admin question bank failed to load:', err);
+    }
+}
 
 async function initTestManager() {
+    await loadAdminQuestionBank();
     renderStep();
     
     // Fetch and Render Existing Tests
@@ -634,7 +669,8 @@ async function toggleTestStatus(code, currentStatus) {
         const { data: dbData } = await supabaseClient.from('tests').select('data').eq('code', code).single();
         if (dbData) {
             dbData.data.isActive = newStatus;
-            await supabaseClient.from('tests').update({ data: dbData.data }).eq('code', code);
+            const { error } = await supabaseClient.from('tests').update({ data: dbData.data }).eq('code', code);
+            if (error) throw error;
             showCustomAlert(`Test ${newStatus === 'active' ? 'Started' : 'Stopped'} successfully.`, 'success');
             initTestManager();
         }
@@ -650,7 +686,8 @@ async function deleteTest(code) {
         const { data: dbData } = await supabaseClient.from('tests').select('data').eq('code', code).single();
         if (dbData) {
             dbData.data.isActive = 'archived';
-            await supabaseClient.from('tests').update({ data: dbData.data }).eq('code', code);
+            const { error } = await supabaseClient.from('tests').update({ data: dbData.data }).eq('code', code);
+            if (error) throw error;
             initTestManager();
         }
     } catch (err) {
@@ -779,7 +816,7 @@ function renderStep() {
             </div>
         `;
     } else if (currentStep === 2) {
-        const topicsHTML = (typeof QUESTIONS_DATA !== 'undefined' && QUESTIONS_DATA.length > 0)
+        const topicsHTML = ADMIN_QUESTION_BANK.length > 0
             ? `
                 <div class="p-4 bg-gray-50 border border-gray-200 rounded-md mb-6 flex items-center justify-between">
                     <div>
@@ -798,11 +835,11 @@ function renderStep() {
                 <div class="flex justify-end mb-3">
                     <button onclick="document.querySelectorAll('.topic-count').forEach(tc => { tc.value = tc.max; document.getElementById('random-total-count').value = ''; })" class="px-4 py-2 bg-blue-50 text-blue-800 rounded-md text-xs font-bold hover:bg-blue-100 transition-all border border-blue-100">Select All Available</button>
                 </div>
-            ` + QUESTIONS_DATA.map((t, idx) => `
-                <div class="topic-row flex items-center justify-between p-4 bg-white rounded-md border border-gray-200 mb-2" data-topic="${t.topic}">
+            ` + ADMIN_QUESTION_BANK.map((t, idx) => `
+                <div class="topic-row flex items-center justify-between p-4 bg-white rounded-md border border-gray-200 mb-2" data-topic="${escapeHTML(t.topic)}">
                     <div class="flex items-center gap-4">
                         <div>
-                            <p class="topic-name text-sm font-bold text-gray-900">${t.topic}</p>
+                            <p class="topic-name text-sm font-bold text-gray-900">${escapeHTML(t.topic)}</p>
                             <p class="text-[10px] font-medium text-gray-500 uppercase mt-1 tracking-wider">${t.questions.length} Questions Bank</p>
                         </div>
                     </div>
@@ -834,6 +871,7 @@ function renderStep() {
 
 document.addEventListener('DOMContentLoaded', () => {
     const nextBtn = document.getElementById('next-btn');
+    const prevBtn = document.getElementById('prev-btn');
     if (nextBtn) {
         nextBtn.addEventListener('click', async () => {
             if (currentStep === 1) {
@@ -956,11 +994,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
         });
-    } else {
-        console.warn("CRITICAL: 'next-btn' (Create Session/Deploy) not found in the DOM. Check HTML IDs.");
     }
 
-    const prevBtn = document.getElementById('prev-btn');
     if (prevBtn) {
         prevBtn.addEventListener('click', () => {
             if (currentStep > 1) {
@@ -968,8 +1003,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderStep();
             }
         });
-    } else {
-        console.warn("CRITICAL: 'prev-btn' not found in the DOM. Check HTML IDs.");
     }
 });
 
@@ -1009,27 +1042,27 @@ function renderStudentsRows(students) {
     table.innerHTML = students.map(s => {
         const name = escapeHTML(s.name || 'No Name');
         const regNo = escapeHTML((s.metadata && s.metadata.reg_no) || String(s.email || '').toUpperCase());
-        const dob = escapeHTML((s.metadata && s.metadata.dob) || s.password || 'N/A');
+        const created = escapeHTML(s.created_at ? new Date(s.created_at).toLocaleDateString() : 'N/A');
         const trade = escapeHTML(s.trade || (s.metadata && s.metadata.trade) || 'CSA');
-        const session = escapeHTML(s.session || '2026-2027');
-        const key = escapeHTML(s.email || regNo.toLowerCase());
-        const id = escapeHTML(String(s.id || ''));
+        const session = escapeHTML(s.session || '2025-2026');
+        const key = safeInlineArg(s.email || regNo.toLowerCase());
+        const id = safeInlineArg(String(s.id || ''));
 
         return `
             <tr class="hover:bg-slate-50 transition-colors">
                 <td class="px-6 py-4 font-semibold text-sm text-slate-900">${name}</td>
                 <td class="px-6 py-4 font-mono text-sm font-semibold text-blue-700">${regNo}</td>
-                <td class="px-6 py-4 text-sm text-slate-600 font-mono">${dob}</td>
+                <td class="px-6 py-4 text-sm text-slate-600">${created}</td>
                 <td class="px-6 py-4">
                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold mr-1.5">${trade}</span>
                     <span class="text-xs text-slate-500 font-medium">${session}</span>
                 </td>
                 <td class="px-6 py-4 text-right">
                     <div class="inline-flex items-center gap-1">
-                        <button onclick="forceCloseApp('${key}', null)" class="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors" title="Force Disconnect">
+                        <button onclick="forceCloseApp(decodeURIComponent('${key}'), null)" class="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors" title="Force Disconnect">
                             <i data-lucide="shield-off" class="w-4 h-4"></i>
                         </button>
-                        <button onclick="deleteStudentRecord('${id}', '${name}')" class="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Delete Trainee">
+                        <button onclick="deleteStudentRecord(decodeURIComponent('${id}'), decodeURIComponent('${safeInlineArg(name)}'))" class="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Delete Trainee">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
                         </button>
                     </div>
@@ -1062,7 +1095,7 @@ async function adminRegisterStudent(e) {
     const regNo = document.getElementById('reg-number')?.value.trim().toUpperCase();
     const dob = document.getElementById('reg-dob')?.value.trim();
     const trade = (document.getElementById('reg-trade')?.value || 'CSA').trim();
-    const session = document.getElementById('reg-session')?.value || '2026-2027';
+    const session = document.getElementById('reg-session')?.value || '2025-2026';
     const errBox = document.getElementById('reg-error');
     const btn = document.getElementById('reg-submit-btn');
 
@@ -1070,7 +1103,14 @@ async function adminRegisterStudent(e) {
     if (btn) { btn.disabled = true; btn.textContent = 'Registering...'; }
 
     try {
-        const res = await fetch('/api/students/register', {
+        if (!name || !regNo || !dob) {
+            if (errBox) {
+                errBox.textContent = 'Enter the trainee name, registration number, and date of birth.';
+                errBox.classList.remove('hidden');
+            }
+            return;
+        }
+        const res = await adminFetch('/api/students/register', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name, regNo, dob, trade, session })
@@ -1087,8 +1127,9 @@ async function adminRegisterStudent(e) {
         showCustomAlert('Trainee registered successfully!', 'success');
         await initStudentsList();
     } catch (err) {
+        console.error('Trainee registration request failed:', err);
         if (errBox) {
-            errBox.textContent = 'Network error. Please try again.';
+            errBox.textContent = err.message || 'Network error. Please try again.';
             errBox.classList.remove('hidden');
         }
     } finally {
@@ -1100,8 +1141,9 @@ async function deleteStudentRecord(id, name) {
     if (!id) return;
     if (!confirm(`Delete trainee "${name}"? This cannot be undone.`)) return;
     try {
-        const { error } = await supabaseClient.from('students').delete().eq('id', id);
-        if (error) throw error;
+        const res = await adminFetch(`/api/students/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Delete failed');
         showCustomAlert('Trainee deleted successfully.', 'success');
         await initStudentsList();
     } catch (err) {
@@ -1141,15 +1183,13 @@ async function initStudentsList() {
     } catch (_) {}
 
     try {
-        let query = supabaseClient.from('students').select('*').order('created_at', { ascending: false });
         const sessionFilter = document.getElementById('session-filter')?.value;
-        if (sessionFilter && sessionFilter !== 'All') {
-            query = query.eq('session', sessionFilter);
-        }
-        const { data: students, error } = await query;
-        if (error) throw error;
-
-        _cachedStudents = students || [];
+        const response = await adminFetch('/api/students');
+        const students = await response.json();
+        if (!response.ok || !Array.isArray(students)) throw new Error('Could not load trainees. Check your admin session and database access.');
+        _cachedStudents = sessionFilter && sessionFilter !== 'All'
+            ? students.filter(student => student.session === sessionFilter)
+            : students;
         filterStudentsTable();
     } catch (err) {
         console.error('Students fetch error:', err);
@@ -1165,7 +1205,7 @@ async function forceCloseApp(email, testCode) {
             const { data: tests } = await supabaseClient.from('tests').select('code, data').eq('data->>isActive', 'active');
             if (tests) {
                 for (let t of tests) {
-                    if (t.data.liveStudents && (t.data.liveStudents[email] || Object.values(t.data.liveStudents).some(s => s.studentName === email))) {
+                    if (t.data.liveStudents && Object.entries(t.data.liveStudents).some(([key, s]) => key.toLowerCase() === String(email).toLowerCase() || String(s?.studentEmail || '').toLowerCase() === String(email).toLowerCase())) {
                         codesToUpdate.push(t.code);
                     }
                 }
@@ -1182,27 +1222,36 @@ async function forceCloseApp(email, testCode) {
                 }
             }
         }
-        showCustomAlert('Kill signal sent to candidate device.', 'success');
+        showCustomAlert(codesToUpdate.length ? 'Disconnect signal sent to active test(s).' : 'No active test was found for this trainee.', codesToUpdate.length ? 'success' : 'error');
     } catch(e) {
         console.error('Failed to force close:', e);
     }
 }
 
 function logout() {
-    localStorage.removeItem('admin_auth');
-    window.location.href = 'admin-login.html';
+    supabaseClient.auth.signOut().finally(() => {
+        localStorage.removeItem('admin_auth');
+        localStorage.removeItem('admin_email');
+        window.location.href = 'admin-login.html';
+    });
 }
 
 async function exportStudentsCSV() {
     const btn = document.querySelector('button[onclick="exportStudentsCSV()"]');
     if (btn) btn.textContent = "Exporting...";
     try {
-        const { data, error } = await supabaseClient.from('students').select('*').order('created_at', { ascending: false });
-        if (error) throw error;
+        const response = await adminFetch('/api/students');
+        const data = await response.json();
+        if (!response.ok || !Array.isArray(data)) throw new Error('Could not load trainees for export.');
         
-        let csv = "Name,Roll No,Trade,Year,Password,Created At\n";
+        let csv = "Name,Registration Number,Trade,Session,Created At\n";
+        const cell = value => {
+            let text = String(value ?? '');
+            if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
+            return `"${text.replace(/"/g, '""')}"`;
+        };
         data.forEach(s => {
-            csv += `"${s.name}","${s.roll_no}","${s.trade}","${s.year}","${s.plain_password}","${new Date(s.created_at).toLocaleString()}"\n`;
+            csv += [s.name, s.metadata?.reg_no || s.email, s.metadata?.trade || '', s.session || '', s.created_at ? new Date(s.created_at).toLocaleString() : ''].map(cell).join(',') + '\n';
         });
         
         const blob = new Blob([csv], { type: 'text/csv' });
@@ -1223,9 +1272,14 @@ async function exportTestResultsCSV() {
     if (!window.currentTestStudents || !window.currentTestCode) return;
     try {
         let csv = "Student Name,Roll No/Email,Score,Total,Pass Status,Submitted At\n";
+        const cell = value => {
+            let text = String(value ?? '');
+            if (/^[=+@\-\t\r]/.test(text)) text = `'${text}`;
+            return `"${text.replace(/"/g, '""')}"`;
+        };
         window.currentTestStudents.forEach(s => {
             const isPass = (s.score / (s.total || 1)) * 100 >= (window.currentTestPassScore || 40) ? "PASS" : "FAIL";
-            csv += `"${s.studentName || 'Unknown'}","${s.studentEmail || ''}",${s.score || 0},${s.total || 0},"${isPass}","${s.submittedAt ? new Date(s.submittedAt).toLocaleString() : 'N/A'}"\n`;
+            csv += [s.studentName || 'Unknown', s.studentEmail || '', Number(s.score) || 0, Number(s.total) || 0, isPass, s.submittedAt ? new Date(s.submittedAt).toLocaleString() : 'N/A'].map(cell).join(',') + '\n';
         });
         
         const blob = new Blob([csv], { type: 'text/csv' });
@@ -1246,7 +1300,7 @@ let currentManualTopicIdx = null;
 
 function openManualSelect(topicIdx) {
     currentManualTopicIdx = topicIdx;
-    const t = QUESTIONS_DATA[topicIdx];
+    const t = ADMIN_QUESTION_BANK[topicIdx];
     document.getElementById('manual-select-topic').textContent = t.topic;
     
     // FIX BUG-023: Use JS filter instead of CSS attribute selector to avoid crashes on topics with special chars
@@ -1270,10 +1324,10 @@ function openManualSelect(topicIdx) {
             <div class="flex items-start gap-4 p-4 bg-white border border-gray-200 rounded-md hover:border-blue-800 hover:shadow-sm transition-all cursor-pointer" onclick="const cb = this.querySelector('input[type=checkbox]'); cb.checked = !cb.checked; updateManualCount();">
                 <input type="checkbox" class="manual-q-cb mt-1 cursor-pointer w-4 h-4 rounded text-blue-800 focus:ring-blue-800 border-gray-300" value="${idx}" ${isChecked} onclick="event.stopPropagation(); updateManualCount();">
                 <div class="flex-1">
-                    <p class="text-sm font-bold text-gray-900 mb-1">${q.q}</p>
-                    ${q.q_hi ? `<p class="text-[10px] font-medium text-gray-500 mb-2">${q.q_hi}</p>` : ''}
+                    <p class="text-sm font-bold text-gray-900 mb-1">${escapeHTML(q.q)}</p>
+                    ${q.q_hi ? `<p class="text-[10px] font-medium text-gray-500 mb-2">${escapeHTML(q.q_hi)}</p>` : ''}
                     <div class="grid grid-cols-2 gap-2 mt-2">
-                        ${q.o.map((opt, oIdx) => `<div class="text-[10px] px-2 py-1.5 rounded-md ${oIdx === q.a ? 'bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold' : 'bg-gray-50 border border-gray-200 text-gray-500 font-medium'}">${opt}</div>`).join('')}
+                        ${q.o.map((opt, oIdx) => `<div class="text-[10px] px-2 py-1.5 rounded-md ${oIdx === q.a ? 'bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold' : 'bg-gray-50 border border-gray-200 text-gray-500 font-medium'}">${escapeHTML(opt)}</div>`).join('')}
                     </div>
                 </div>
             </div>
@@ -1299,7 +1353,7 @@ function selectAllManual() {
 
 function saveManualSelection() {
     if (currentManualTopicIdx === null) return;
-    const t = QUESTIONS_DATA[currentManualTopicIdx];
+    const t = ADMIN_QUESTION_BANK[currentManualTopicIdx];
     const selected = Array.from(document.querySelectorAll('.manual-q-cb:checked')).map(cb => parseInt(cb.value));
     
     // FIX BUG-023: Use JS filter instead of CSS attribute selector
@@ -1375,7 +1429,7 @@ async function broadcastNotice() {
 
             if (validTokens.length > 0) {
                 console.log(`Dispatching push to ${validTokens.length} devices.`);
-                const pushRes = await fetch('/api/send-notification', {
+                const pushRes = await adminFetch('/api/send-notification', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -1456,7 +1510,7 @@ async function populateSessionDropdown(dropdownId) {
     let optionsHtml = `<option value="All">All Sessions</option>`;
     sessions.forEach(s => {
         const isSelected = s.name === activeSession ? 'selected' : '';
-        optionsHtml += `<option value="${s.name}" ${isSelected}>${s.name} ${s.is_active ? '(Active)' : ''}</option>`;
+        optionsHtml += `<option value="${escapeHTML(s.name)}" ${isSelected}>${escapeHTML(s.name)} ${s.is_active ? '(Active)' : ''}</option>`;
     });
 
     dropdown.innerHTML = optionsHtml;
@@ -1483,14 +1537,14 @@ async function initSessionManager() {
             
         const actionBtn = isActive 
             ? `<button disabled class="text-slate-500 cursor-not-allowed text-xs font-bold"><i data-lucide="check-circle" class="w-4 h-4 inline"></i> Current</button>
-               <button ${editDisabled} onclick="editSession('${s.id}', '${s.name}', '${s.start_date}', '${s.end_date}')" class="${editClass} text-xs font-bold transition-colors ml-3"><i data-lucide="edit-3" class="w-4 h-4 inline"></i></button>`
+               <button ${editDisabled} onclick="editSession('${safeInlineArg(s.id)}', decodeURIComponent('${safeInlineArg(s.name)}'), '${safeInlineArg(s.start_date || '')}', '${safeInlineArg(s.end_date || '')}')" class="${editClass} text-xs font-bold transition-colors ml-3"><i data-lucide="edit-3" class="w-4 h-4 inline"></i></button>`
             : `<button onclick="setActiveSession('${s.id}')" class="text-indigo-400 hover:text-indigo-300 text-xs font-bold transition-colors"><i data-lucide="power" class="w-4 h-4 inline"></i> Set Active</button>
-               <button ${editDisabled} onclick="editSession('${s.id}', '${s.name}', '${s.start_date}', '${s.end_date}')" class="${editClass} text-xs font-bold transition-colors ml-3"><i data-lucide="edit-3" class="w-4 h-4 inline"></i></button>
+               <button ${editDisabled} onclick="editSession('${safeInlineArg(s.id)}', decodeURIComponent('${safeInlineArg(s.name)}'), '${safeInlineArg(s.start_date || '')}', '${safeInlineArg(s.end_date || '')}')" class="${editClass} text-xs font-bold transition-colors ml-3"><i data-lucide="edit-3" class="w-4 h-4 inline"></i></button>
                <button onclick="deleteSession('${s.id}')" class="text-red-400 hover:text-red-300 text-xs font-bold transition-colors ml-3"><i data-lucide="trash-2" class="w-4 h-4 inline"></i></button>`;
 
         return `
             <tr class="hover:bg-gray-50 transition-colors border-b border-gray-100 last:border-0">
-                <td class="p-4 font-bold text-gray-900">${s.name}</td>
+                <td class="p-4 font-bold text-gray-900">${escapeHTML(s.name)}</td>
                 <td class="p-4 text-gray-500 font-medium text-xs">${s.start_date} to ${s.end_date}</td>
                 <td class="p-4 text-center">${statusBadge}</td>
                 <td class="p-4 text-right">${actionBtn}</td>
@@ -1635,6 +1689,8 @@ async function deleteSession(sessionId) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+    await adminSessionReady;
+    if (!isAuthorizedAdmin((await supabaseClient.auth.getSession()).data?.session?.user)) return;
     const path = window.location.pathname;
     const sf = document.getElementById('session-filter');
     if(sf && typeof populateSessionDropdown === 'function') { await populateSessionDropdown('session-filter'); }
@@ -1707,7 +1763,7 @@ async function initResultsPage() {
             return `
                 <div class="bg-white border ${isPub ? 'border-green-200 shadow-green-50' : 'border-gray-200'} shadow-sm rounded-md p-6 hover:shadow-md transition-shadow relative">
                     ${isPub ? '<div class="absolute top-0 right-0 bg-green-500 text-white text-[10px] font-bold px-2 py-1 rounded-bl-md rounded-tr-md uppercase">Published</div>' : ''}
-                    <h3 class="text-lg font-bold text-gray-900 mb-1 pr-16 truncate" title="${name}">${name}</h3>
+                    <h3 class="text-lg font-bold text-gray-900 mb-1 pr-16 truncate" title="${escapeHTML(name)}">${escapeHTML(name)}</h3>
                     <p class="text-xs font-mono text-gray-500 font-bold mb-4">Code: ${test.code}</p>
                     
                     <div class="grid grid-cols-3 gap-2 mb-6">
@@ -1916,8 +1972,8 @@ function viewDetailedResults(testCode, testNameEncoded) {
         return `
             <tr class="hover:bg-gray-50 transition-colors border-b border-gray-100 last:border-0">
                 <td class="p-4">
-                    <p class="font-bold text-gray-900">${s.studentName || 'Unknown'}</p>
-                    <p class="text-xs text-gray-500">${s.studentEmail || 'N/A'}</p>
+                    <p class="font-bold text-gray-900">${escapeHTML(s.studentName || 'Unknown')}</p>
+                    <p class="text-xs text-gray-500">${escapeHTML(s.studentEmail || 'N/A')}</p>
                 </td>
                 <td class="p-4 text-gray-500 text-sm font-medium">${submitTime}</td>
                 <td class="p-4 font-bold text-gray-900">${s.score} / ${s.total || '?'}</td>

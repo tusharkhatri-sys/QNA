@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const btn = document.getElementById('view-result-btn');
     const marksheetDisplay = document.getElementById('marksheet-display');
     const alertBox = document.getElementById('result-alert');
+    const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
     function showAlert(msg, type) {
         alertBox.textContent = msg;
@@ -25,44 +26,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const dob = dobInput.value;
 
         try {
-            // 1. Verify Student
-            const { data: studentData, error: studentError } = await supabaseClient
-                .from('students')
-                .select('name, email, dob, trade')
-                .eq('email', email)
-                .single();
-
-            if (studentError || !studentData) {
-                throw new Error("Student not found. Please check your email.");
-            }
-
-            if (studentData.dob !== dob) {
-                throw new Error("Date of Birth does not match our records.");
-            }
-
-            // 2. Fetch Latest Published Test
-            const { data: publishedTests, error: testError } = await supabaseClient
-                .from('tests')
-                .select('code, data, is_published')
-                .eq('is_published', true)
-                .order('created_at', { ascending: false })
-                .limit(1);
-
-            if (testError || !publishedTests || publishedTests.length === 0) {
-                throw new Error("No published results available at this time.");
-            }
-
-            const test = publishedTests[0];
-            const testName = test.data?.name || test.code;
-            const passScore = test.data?.passScore || 40;
-            const students = test.data?.students || [];
-
-            // 3. Find Student Result
-            const studentResult = students.find(s => s.studentEmail === email || s.studentName === studentData.name);
-
-            if (!studentResult) {
-                throw new Error(`You did not submit the exam: ${testName}`);
-            }
+            const response = await fetch('/api/results/lookup', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, dob })
+            });
+            const lookup = await response.json();
+            if (!response.ok || !lookup.success) throw new Error(lookup.message || 'Unable to verify student details.');
+            const studentData = lookup.student;
+            const testName = lookup.test;
+            const passScore = lookup.passScore;
+            const studentResult = lookup.result;
 
             // 4. Calculate Percentage and Status
             const totalMarks = studentResult.total || 1;
@@ -97,21 +70,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="text-center border-b-2 border-gray-900 pb-4 mb-6 relative z-10">
                     <h1 class="text-3xl font-black uppercase tracking-widest text-gray-900 mb-1">QNA Platform</h1>
                     <h2 class="text-xl font-bold uppercase tracking-wider text-gray-700">Official Marksheet</h2>
-                    <p class="text-sm font-bold text-gray-500 mt-2">Exam: ${testName}</p>
+                    <p class="text-sm font-bold text-gray-500 mt-2">Exam: ${escapeHTML(testName)}</p>
                 </div>
 
                 <div class="grid grid-cols-2 gap-4 mb-8 text-sm relative z-10">
                     <div>
                         <p class="text-gray-500 font-bold uppercase text-[10px] tracking-wider mb-1">Trainee Name</p>
-                        <p class="font-black text-gray-900 text-lg uppercase">${student.name}</p>
+                        <p class="font-black text-gray-900 text-lg uppercase">${escapeHTML(student.name)}</p>
                     </div>
                     <div>
                         <p class="text-gray-500 font-bold uppercase text-[10px] tracking-wider mb-1">Trade</p>
-                        <p class="font-bold text-gray-900">${student.trade || 'COPA'}</p>
-                    </div>
-                    <div>
-                        <p class="text-gray-500 font-bold uppercase text-[10px] tracking-wider mb-1">Date of Birth</p>
-                        <p class="font-bold text-gray-900">${student.dob}</p>
+                        <p class="font-bold text-gray-900">${escapeHTML(student.trade || 'COPA')}</p>
                     </div>
                     <div>
                         <p class="text-gray-500 font-bold uppercase text-[10px] tracking-wider mb-1">Submission Date</p>

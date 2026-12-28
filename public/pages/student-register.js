@@ -117,8 +117,7 @@ if (registerForm) {
                     data: {
                         full_name: name,
                         trade: trade,
-                        session_id: session_id,
-                        dob: dob
+                        session_id: session_id
                     }
                 }
             });
@@ -127,19 +126,13 @@ if (registerForm) {
                 throw error;
             }
 
-            // Also insert into public.students table so admin can see them
-            // FIX BUG-003: Removed plain text password from being stored in the database.
-            const { error: dbError } = await supabaseClient.from('students').insert([{
-                name: name,
-                email: email,
-                trade: trade,
-                session: session_id,
-                dob: dob
-            }]);
-
-            if (dbError) {
-                console.error('Warning: Failed to insert into students table', dbError);
-                // We won't block registration, but this means admin won't see them in the custom table
+            if (data.session?.access_token) {
+                const profileResponse = await fetch('/api/students/profile', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}` },
+                    body: JSON.stringify({ name, trade, session_id })
+                });
+                if (!profileResponse.ok) throw new Error('Account created, but the student profile could not be saved. Please sign in and retry.');
             }
 
             // On successful registration

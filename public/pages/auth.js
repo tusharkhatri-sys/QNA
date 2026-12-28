@@ -62,38 +62,13 @@ async function verifyTrainee() {
 
     try {
         // 1. Verify Exam Code exists and is active
-        const { data: testData, error: testErr } = await supabaseClient
-            .from('tests')
-            .select('*')
-            .eq('code', examCode)
-            .single();
-
-        if (testErr || !testData) {
-            errObj.textContent = 'Invalid Exam Code. Please check with your invigilator.';
-            errObj.classList.remove('hidden');
-            btn.textContent = 'Verify & Proceed';
-            btn.disabled = false;
-            return;
-        }
-
-        // FIX BUG-016: Check correct field for test status
-        if (testData.data && testData.data.isActive !== 'active' && testData.data.isActive !== true) {
-            errObj.textContent = 'This exam has already concluded.';
-            errObj.classList.remove('hidden');
-            btn.textContent = 'Verify & Proceed';
-            btn.disabled = false;
-            return;
-        }
-
-        // 2. Verify Student Email exists
-        const { data: studentDb, error: studentErr } = await supabaseClient
-            .from('students')
-            .select('name, email')
-            .eq('email', email)
-            .single();
-
-        if (studentErr || !studentDb) {
-            errObj.textContent = 'Student not found. Ensure you are entering the registered email.';
+        const response = await fetch('/api/exams/verify', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, code: examCode })
+        });
+        const verification = await response.json();
+        if (!response.ok || !verification.success) {
+            errObj.textContent = verification.message || 'Invalid Exam Code. Please check with your invigilator.';
             errObj.classList.remove('hidden');
             btn.textContent = 'Verify & Proceed';
             btn.disabled = false;
@@ -101,8 +76,8 @@ async function verifyTrainee() {
         }
 
         // Success! Store in memory and proceed to Step 2
-        verifiedStudent = { email: studentDb.email, name: studentDb.name };
-        verifiedExam = testData;
+        verifiedStudent = { ...verification.student, accessToken: verification.accessToken };
+        verifiedExam = { code: examCode, data: verification.test };
 
         // Transition to Rules Section
         document.getElementById('login-section').classList.remove('active');
@@ -140,37 +115,11 @@ async function startExam() {
     btn.disabled = true;
 
     try {
-        const testData = verifiedExam.data || {};
-        const liveStudents = testData.liveStudents || {};
-
-        // Add or update student in liveStudents
-        if (!liveStudents[verifiedStudent.email]) {
-            liveStudents[verifiedStudent.email] = {
-                studentName: verifiedStudent.name,
-                studentEmail: verifiedStudent.email,
-                joinedAt: new Date().toISOString(),
-                answered: 0,
-                total: testData.questions ? testData.questions.length : 0,
-                is_online: true,
-                score: 0
-            };
-
-            testData.liveStudents = liveStudents;
-
-            // Update Supabase
-            const { error: updateErr } = await supabaseClient
-                .from('tests')
-                .update({ data: testData })
-                .eq('code', verifiedExam.code);
-
-            if (updateErr) {
-                console.error("Failed to join exam on server:", updateErr);
-                alert("Failed to connect to the exam server. Please retry.");
-                btn.textContent = 'Acknowledge & Start Exam';
-                btn.disabled = false;
-                return;
-            }
-        }
+        const progressResponse = await fetch(`/api/tests/${encodeURIComponent(verifiedExam.code)}/progress`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ studentName: verifiedStudent.name, studentEmail: verifiedStudent.email, answered: 0, total: verifiedExam.data.questions?.length || 0 })
+        });
+        if (!progressResponse.ok) throw new Error('Failed to connect to the exam server.');
 
         // Save local session state
         localStorage.setItem('loggedInStudent', JSON.stringify(verifiedStudent));

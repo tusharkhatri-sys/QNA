@@ -52,14 +52,18 @@
     <script>
         lucide.createIcons();
 
-        // Redirect immediately if already authenticated with Supabase
+        // Reuse only an authenticated admin session.
         (async function checkExistingSession() {
             try {
                 const { data: { session } } = await supabaseClient.auth.getSession();
                 if (session && session.user) {
-                    localStorage.setItem('admin_auth', 'true');
-                    localStorage.setItem('admin_email', session.user.email || '');
-                    window.location.href = 'admin-dashboard.html';
+                    if (isAuthorizedAdmin(session.user)) {
+                        localStorage.setItem('admin_auth', 'true');
+                        localStorage.setItem('admin_email', session.user.email || '');
+                        window.location.href = 'admin-dashboard.html';
+                    } else {
+                        await supabaseClient.auth.signOut();
+                    }
                 }
             } catch (e) {
                 console.warn('Session check failed:', e);

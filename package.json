@@ -6,7 +6,11 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test",
+    "test:e2e": "node scripts/run-e2e.js",
+    "test:python": "python -m unittest discover -s python-extractor -p test_*.py",
+    "check:syntax": "node --check server.js && node --check public/pages/admin-core.js && node --check lockdown-browser/main.js && node --check lockdown-browser/preload.js",
+    "audit:prod": "npm audit --omit=dev"
   },
   "keywords": [],
   "author": "",
@@ -18,5 +22,8 @@
     "express": "^5.2.1",
     "google-auth-library": "^10.6.2",
     "socket.io": "^4.8.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

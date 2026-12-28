@@ -358,12 +358,12 @@
                 Computer Software Applications &bull; NSTI Chennai &bull; 2026-27
             </div>
             <h1>Modern, Fair &amp; Fast Online Assessments</h1>
-            <p>Official secure assessment portal for <strong>Computer Software Applications (NSTI Chennai)</strong>. Take exams safely on desktop or mobile and view instant results.</p>
+            <p>Official assessment portal for <strong>Computer Software Applications (NSTI Chennai)</strong>. Take scheduled exams in the QNA Windows exam application and view your published results here.</p>
         </section>
 
         <div class="section-label">Download Safe Browser Apps</div>
         <section class="grid">
-            <a href="https://github.com/tusharkhatri-sys/QNA/releases/latest/download/QNA-Safe-Browser-Setup-1.0.0.exe" class="card">
+            <a href="https://github.com/tusharkhatri-sys/QNA/actions/workflows/build-exe.yml" class="card" target="_blank" rel="noopener noreferrer">
                 <div>
                     <div class="card-icon icon-blue">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -373,38 +373,9 @@
                         </svg>
                     </div>
                     <h3>Windows Safe Browser</h3>
-                    <p>Full-screen kiosk lockdown browser for desktop exams. Prevents tab and app switching.</p>
+                    <p>Required Windows application for scheduled exams. Open the latest successful build and download its installer artifact.</p>
                 </div>
-                <span class="card-cta">Download .exe →</span>
-            </a>
-
-            <a href="https://github.com/tusharkhatri-sys/QNA/releases/latest/download/app-debug.apk" class="card card-green">
-                <div>
-                    <div class="card-icon icon-green">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-                            <line x1="12" y1="18" x2="12.01" y2="18"></line>
-                        </svg>
-                    </div>
-                    <h3>Android Mobile App</h3>
-                    <p>Dedicated mobile exam app with persistent login and secure exam mode for Android devices.</p>
-                </div>
-                <span class="card-cta">Download .apk →</span>
-            </a>
-
-            <a href="student-auth.html" class="card card-slate">
-                <div>
-                    <div class="card-icon icon-slate">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
-                            <polyline points="10 17 15 12 10 7"></polyline>
-                            <line x1="15" y1="12" x2="3" y2="12"></line>
-                        </svg>
-                    </div>
-                    <h3>Exam Entry</h3>
-                    <p>Enter your Registration Number &amp; Date of Birth to join any active exam with your 6-character code.</p>
-                </div>
-                <span class="card-cta">Enter Exam &rarr;</span>
+                <span class="card-cta">Open Windows build downloads →</span>
             </a>
 
             <a href="student-result.html" class="card card-amber">
@@ -455,27 +426,12 @@
 
     <script>
         (function () {
-            var SAFE_BROWSER_UA = 'QnaCopa-Safe-Browser-v1';
-            var ua = navigator.userAgent || '';
-            var isSafeBrowser = ua.indexOf(SAFE_BROWSER_UA) !== -1;
-
-            if (isSafeBrowser) {
+            if (window.qnaBrowser && typeof window.qnaBrowser.requestExit === 'function') {
                 var exitBtn = document.getElementById('exit-btn');
                 if (exitBtn) exitBtn.style.display = 'flex';
 
-                exitBtn.addEventListener('click', function () {
-                    if (confirm('Are you sure you want to exit QNA Safe Browser?')) {
-                        if (window.qnaBrowser && typeof window.qnaBrowser.closeApp === 'function') {
-                            window.qnaBrowser.closeApp();
-                        } else {
-                            try {
-                                const { ipcRenderer } = require('electron');
-                                ipcRenderer.send('exit-app');
-                            } catch (e) {
-                                window.close();
-                            }
-                        }
-                    }
+                if (exitBtn) exitBtn.addEventListener('click', function () {
+                    void window.qnaBrowser.requestExit();
                 });
             }
         })();

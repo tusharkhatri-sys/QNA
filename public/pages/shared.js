@@ -83,6 +83,10 @@ function escapeHTML(str) {
         .replace(/'/g, '&#039;');
 }
 
+function safeInlineArg(value) {
+    return encodeURIComponent(String(value ?? '')).replace(/'/g, '%27');
+}
+
 
 function getLoggedInStudent() {
     try {
@@ -103,7 +107,7 @@ function getLoggedInStudent() {
 
 
 // Global Dynamic Session State
-let GLOBAL_ACTIVE_SESSION = '2026-2027';
+let GLOBAL_ACTIVE_SESSION = '2025-2026';
 
 // Authorized Admin User IDs
 const ADMIN_USER_IDS = [
@@ -113,6 +117,16 @@ const ADMIN_USER_IDS = [
 function isAuthorizedAdmin(user) {
     if (!user || !user.id) return false;
     return ADMIN_USER_IDS.includes(user.id) || (user.app_metadata && user.app_metadata.role === 'admin');
+}
+
+async function adminFetch(input, init = {}) {
+    const { data } = await supabaseClient.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) throw new Error('Admin session expired. Please sign in again.');
+    const headers = new Headers(init.headers || {});
+    headers.set('Authorization', `Bearer ${token}`);
+    if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+    return fetch(input, { ...init, headers });
 }
 
 // Get the current cached active session (synchronous fallback)
@@ -127,7 +141,9 @@ async function fetchActiveSession() {
             .from('sessions')
             .select('name')
             .eq('is_active', true)
-            .single();
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
         if (data && data.name) {
             GLOBAL_ACTIVE_SESSION = data.name;
         }

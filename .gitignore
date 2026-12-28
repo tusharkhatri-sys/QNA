@@ -1,10 +1,18 @@
 node_modules/
+.venv/
+.venv-*/
+__pycache__/
 .env
 *.log
+playwright-report/
+test-results/
 .DS_Store
 
 # Lockdown Browser Ignores
 lockdown-browser/dist/
+lockdown-browser/dist-*/
+lockdown-browser/phase7-*/
+lockdown-browser/phase8-*/
 lockdown-browser/node_modules/
 
 # Security

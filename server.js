@@ -5,6 +5,14 @@ const fs = require('fs');
 const os = require('os');
 const { execFile } = require('child_process');
 const { createClient } = require('@supabase/supabase-js');
+const { GoogleAuth } = require('google-auth-library');
+const crypto = require('crypto');
+const { promisify } = require('util');
+
+// Load local configuration before reading process.env. Vercel injects these values itself.
+if (typeof process.loadEnvFile === 'function') {
+    try { process.loadEnvFile(); } catch (_) {}
+}
 
 const http = require('http');
 
@@ -12,7 +20,13 @@ const app = express();
 const server = http.createServer(app);
 const PORT = process.env.PORT || 3000;
 
-app.use(cors());
+app.use(cors({
+    origin(origin, callback) {
+        const allowed = (process.env.CORS_ORIGINS || '').split(',').map(v => v.trim()).filter(Boolean);
+        if (!origin) return callback(null, true);
+        return callback(null, allowed.includes(origin));
+    }
+}));
 app.use(express.json({ limit: '5mb' }));
 
 // --- SECURITY HEADERS ---
@@ -64,6 +78,11 @@ const apiLimiter = createRateLimiter({
     max: 120,
     message: 'Rate limit exceeded. Please slow down.'
 });
+const expensiveLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 10,
+    message: 'This operation is rate limited. Please try again in a minute.'
+});
 
 app.use('/api/', apiLimiter);
 app.use('/api/students/login', authLimiter);
@@ -71,17 +90,83 @@ app.use('/api/students/register', authLimiter);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Load .env locally in Node 20.12+ / 24+ (Vercel injects env vars directly)
-if (typeof process.loadEnvFile === 'function') {
-    try { process.loadEnvFile(); } catch (_) {}
-}
-
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
-if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    console.warn('[WARN] SUPABASE_URL or SUPABASE_ANON_KEY is not set in environment variables.');
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) console.warn('[WARN] SUPABASE_URL and SUPABASE_ANON_KEY are required for Supabase access.');
+if (!SUPABASE_SERVICE_ROLE_KEY) console.warn('[WARN] SUPABASE_SERVICE_ROLE_KEY is missing. Admin API calls use the signed-in admin token; student and exam server operations that need elevated database access may fail.');
+const authClient = createClient(SUPABASE_URL || '', SUPABASE_ANON_KEY || '', { auth: { persistSession: false, autoRefreshToken: false } });
+const supabase = createClient(SUPABASE_URL || '', SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY || '', { auth: { persistSession: false, autoRefreshToken: false } });
+
+const configuredAdminIds = new Set((process.env.ADMIN_USER_IDS || '90845cf3-56cf-4455-bc9c-11a5bfb36d17').split(',').map(v => v.trim()).filter(Boolean));
+async function requireAdmin(req, res, next) {
+    const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    if (!token) return res.status(401).json({ success: false, message: 'Admin sign-in required.' });
+    try {
+        const { data, error } = await authClient.auth.getUser(token);
+        const user = data?.user;
+        const allowed = !!user && (configuredAdminIds.has(user.id) || user.app_metadata?.role === 'admin');
+        if (error || !allowed) return res.status(403).json({ success: false, message: 'Admin access required.' });
+        req.adminUser = user;
+        req.adminDb = createClient(SUPABASE_URL || '', SUPABASE_ANON_KEY || '', {
+            auth: { persistSession: false, autoRefreshToken: false },
+            global: { headers: { Authorization: `Bearer ${token}` } }
+        });
+        next();
+    } catch (_) {
+        return res.status(401).json({ success: false, message: 'Invalid or expired admin session.' });
+    }
 }
-const supabase = createClient(SUPABASE_URL || '', SUPABASE_ANON_KEY || '');
+
+const scryptAsync = promisify(crypto.scrypt);
+async function hashPassword(password) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const key = await scryptAsync(password, salt, 64);
+    return `scrypt$${salt}$${Buffer.from(key).toString('hex')}`;
+}
+async function verifyPassword(password, stored) {
+    if (!stored) return false;
+    if (!stored.startsWith('scrypt$')) return stored === password; // one-time legacy migration on successful login
+    const [, salt, expectedHex] = stored.split('$');
+    const actual = Buffer.from(await scryptAsync(password, salt, 64));
+    const expected = Buffer.from(expectedHex, 'hex');
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+}
+
+const studentTokenSecret = process.env.STUDENT_SESSION_SECRET || SUPABASE_SERVICE_ROLE_KEY || '';
+function makeStudentToken(student) {
+    if (!studentTokenSecret) return null;
+    const payload = Buffer.from(JSON.stringify({ id: student.id, email: student.email, name: student.name, exp: Date.now() + 12 * 60 * 60 * 1000 })).toString('base64url');
+    const signature = crypto.createHmac('sha256', studentTokenSecret).update(payload).digest('base64url');
+    return `${payload}.${signature}`;
+}
+function decodeStudentToken(raw) {
+    const [payload, signature] = raw.split('.');
+    if (!payload || !signature || !studentTokenSecret) return null;
+    try {
+        const expected = crypto.createHmac('sha256', studentTokenSecret).update(payload).digest();
+        const actual = Buffer.from(signature, 'base64url');
+        const user = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+        if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected) || user.exp < Date.now()) return null;
+        return user;
+    } catch (_) { return null; }
+}
+function requireStudent(req, res, next) {
+    const raw = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    const user = decodeStudentToken(raw);
+    if (!user) return res.status(401).json({ success: false, message: 'Student session expired. Sign in again.' });
+    req.student = user;
+    next();
+}
+
+// Limits exam-taking APIs to the packaged Windows client request path. This is
+// defense in depth only: an HTTP header can be copied by a determined user.
+function requireExamClient(req, res, next) {
+    if (String(req.headers['x-qna-exam-client'] || '') !== 'windows-electron') {
+        return res.status(403).json({ success: false, message: 'Use the QNA Windows exam application to take assessments.' });
+    }
+    next();
+}
 
 function escapeHTML(str) {
     if (typeof str !== 'string') return '';
@@ -114,7 +199,7 @@ function generateCode() {
 // === API ROUTES ===
 
 // 1. Create a test (Admin)
-app.post('/api/tests', async (req, res) => {
+app.post('/api/tests', requireAdmin, async (req, res) => {
     try {
         const { name, duration, topicConfig } = req.body;
         let code = generateCode();
@@ -130,7 +215,7 @@ app.post('/api/tests', async (req, res) => {
             createdAt: new Date().toISOString()
         };
 
-        const { error } = await supabase.from('tests').insert({ code, data: newTest });
+        const { error } = await req.adminDb.from('tests').insert({ code, data: newTest });
         if (error) {
             return res.status(500).json({ success: false, message: 'Database error: ' + error.message });
         }
@@ -145,9 +230,27 @@ app.post('/api/tests', async (req, res) => {
 // 2. Get all tests (Admin)
 app.get('/api/tests', async (req, res) => {
     try {
-        const { data, error } = await supabase.from('tests').select('data');
+        const { data, error } = await supabase.from('tests').select('code, session, is_published, data');
         if (error || !data) return res.json([]);
-        const testsList = data.map(row => row.data).filter(Boolean);
+        const testsList = data.map(row => ({
+            code: row.code,
+            data: {
+                name: row.data?.name || 'Assessment',
+                duration: row.data?.duration || 0,
+                topicConfig: row.data?.topicConfig || {},
+                isActive: row.data?.isActive,
+                isRandomMix: !!row.data?.isRandomMix,
+                randomTotal: row.data?.randomTotal || 0,
+                createdAt: row.data?.createdAt || null
+            },
+            name: row.data?.name || 'Assessment',
+            duration: row.data?.duration || 0,
+            questionCount: Array.isArray(row.data?.questions) ? row.data.questions.length : (row.data?.isRandomMix ? Number(row.data?.randomTotal) || 0 : Object.values(row.data?.topicConfig || {}).reduce((sum, value) => sum + (value?.mode === 'manual' ? (value.indices || []).length : Number(value) || 0), 0)),
+            isActive: row.data?.isActive === true || row.data?.isActive === 'active',
+            session: row.session || null,
+            isPublished: !!row.is_published,
+            createdAt: row.data?.createdAt || null
+        })).filter(row => row.isActive || row.isPublished);
         res.json(testsList.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
     } catch (e) {
         console.error('GET /api/tests error:', e.message);
@@ -156,17 +259,17 @@ app.get('/api/tests', async (req, res) => {
 });
 
 // 3. Join a test (Student)
-app.get('/api/tests/:code', async (req, res) => {
+app.get('/api/tests/:code', requireExamClient, requireStudent, async (req, res) => {
     try {
         const code = sanitizeCode(req.params.code);
         if (!code) return res.status(400).json({ success: false, message: 'Invalid code.' });
 
-        const studentEmail = String(req.query.email || '').trim().toLowerCase();
+        const studentEmail = req.student.email;
 
         const { data, error } = await supabase.from('tests').select('data').eq('code', code).single();
 
         if (data && data.data) {
-            if (data.data.isActive === false) return res.status(403).json({ success: false, message: 'This test has been ended by the Admin.' });
+            if (data.data.isActive === false || data.data.isActive === 'stopped' || data.data.isActive === 'archived') return res.status(403).json({ success: false, message: 'This test has been ended by the Admin.' });
 
             // Check if student already submitted this test
             if (studentEmail && data.data.students && data.data.students.length > 0) {
@@ -178,11 +281,50 @@ app.get('/api/tests/:code', async (req, res) => {
                 }
             }
 
+            let questions = Array.isArray(data.data.questions) ? data.data.questions : [];
+            if (questions.length === 0 && data.data.topicConfig) {
+                const { data: bankRows, error: bankError } = await supabase.from('questions').select('*').order('created_at', { ascending: false });
+                if (bankError) throw bankError;
+                const grouped = new Map();
+                for (const row of bankRows || []) {
+                    const topic = row.topic || 'General';
+                    if (!grouped.has(topic)) grouped.set(topic, []);
+                    grouped.get(topic).push({ qid: row.id, q: row.question_text, o: [row.option_a, row.option_b, row.option_c, row.option_d], a: ['a', 'b', 'c', 'd'].indexOf(String(row.correct_option).toLowerCase()) });
+                }
+                const shuffle = values => values.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+                const topics = new Map(grouped);
+                if (data.data.isRandomMix) {
+                    questions = shuffle([...topics.values()].flat()).slice(0, Math.max(1, Math.min(500, Number(data.data.randomTotal) || 50)));
+                } else {
+                    for (const [topic, config] of Object.entries(data.data.topicConfig || {})) {
+                        const pool = topics.get(topic) || [];
+                        if (config && typeof config === 'object' && config.mode === 'manual' && Array.isArray(config.indices)) {
+                            questions.push(...config.indices.map(index => pool[Number(index)]).filter(Boolean));
+                        } else {
+                            questions.push(...shuffle([...pool]).slice(0, Math.max(0, Math.min(500, Number(config) || 0))));
+                        }
+                    }
+                    questions = shuffle(questions);
+                }
+            }
+
+            const safeQuestions = questions.map((q, index) => ({
+                qid: q.qid || `legacy:${index}`,
+                q: q.q || '',
+                o: Array.isArray(q.o) ? q.o : [],
+                q_hi: q.q_hi || null,
+                o_hi: Array.isArray(q.o_hi) ? q.o_hi : null
+            }));
             const testData = {
                 code: data.data.code,
                 name: data.data.name,
                 duration: data.data.duration,
-                topicConfig: data.data.topicConfig
+                topicConfig: data.data.topicConfig,
+                isRandomMix: !!data.data.isRandomMix,
+                randomTotal: data.data.randomTotal || 0,
+                isActive: data.data.isActive,
+                passScore: data.data.passScore || 40,
+                questions: safeQuestions
             };
             res.json({ success: true, test: testData });
         } else {
@@ -194,34 +336,95 @@ app.get('/api/tests/:code', async (req, res) => {
     }
 });
 
+app.get('/api/tests/:code/status', requireExamClient, requireStudent, async (req, res) => {
+    try {
+        const code = sanitizeCode(req.params.code);
+        const email = req.student.email;
+        if (!code) return res.status(400).json({ success: false });
+        const { data, error } = await supabase.from('tests').select('data, is_published').eq('code', code).maybeSingle();
+        if (error || !data?.data) return res.status(404).json({ success: false });
+        const test = data.data;
+        return res.json({
+            success: true,
+            isActive: test.isActive === true || test.isActive === 'active',
+            isOnHold: test.isActive === 'hold',
+            isPublished: !!data.is_published,
+            questionCount: Array.isArray(test.questions) ? test.questions.length : 0,
+            forceClosed: !!(email && (test.forceClosedStudents || []).some(v => String(v).toLowerCase() === email))
+        });
+    } catch (_) {
+        return res.status(500).json({ success: false });
+    }
+});
+
+app.post('/api/exams/verify', requireExamClient, requireStudent, async (req, res) => {
+    try {
+        const email = String(req.body.email || '').trim().toLowerCase().slice(0, 254);
+        const code = sanitizeCode(req.body.code);
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !code) return res.status(400).json({ success: false, message: 'Enter a valid email and exam code.' });
+        if (req.student.email !== email) return res.status(403).json({ success: false, message: 'Student identity mismatch.' });
+        const [{ data: student }, { data: test }] = await Promise.all([
+            supabase.from('students').select('name,email').eq('email', email).maybeSingle(),
+            supabase.from('tests').select('code,data').eq('code', code).maybeSingle()
+        ]);
+        if (!student) return res.status(404).json({ success: false, message: 'Student not found. Check the registered email.' });
+        if (!test?.data || !['active', true].includes(test.data.isActive)) return res.status(404).json({ success: false, message: 'Exam not found or no longer active.' });
+        const submitted = (test.data.students || []).some(s => String(s.studentEmail || '').toLowerCase() === email);
+        if (submitted) return res.status(409).json({ success: false, message: 'A submission already exists for this student.' });
+        const questions = Array.isArray(test.data.questions) ? test.data.questions.map((q, index) => ({ qid: `legacy:${index}`, q: q.q || '', o: Array.isArray(q.o) ? q.o : [], q_hi: q.q_hi || null, o_hi: Array.isArray(q.o_hi) ? q.o_hi : null })) : [];
+        return res.json({ success: true, student: { name: student.name, email: student.email }, test: { code, name: test.data.name, duration: test.data.duration, topicConfig: test.data.topicConfig, questions, isRandomMix: test.data.isRandomMix, randomTotal: test.data.randomTotal, passScore: test.data.passScore, isActive: test.data.isActive } });
+    } catch (error) {
+        console.error('Exam verification failed:', error.message);
+        return res.status(500).json({ success: false, message: 'Unable to verify exam right now.' });
+    }
+});
+
+app.post('/api/results/lookup', authLimiter, async (req, res) => {
+    try {
+        const email = String(req.body.email || '').trim().toLowerCase().slice(0, 254);
+        const dob = String(req.body.dob || '').trim().slice(0, 20);
+        if (!email || !dob) return res.status(400).json({ success: false, message: 'Email and date of birth are required.' });
+        const { data: student } = await supabase.from('students').select('name,email,password,password_hash,metadata').eq('email', email).maybeSingle();
+        if (!student) return res.status(401).json({ success: false, message: 'Student details could not be verified.' });
+        const stored = student.password_hash || student.metadata?.dob || student.password || '';
+        if (!await verifyPassword(dob, stored)) return res.status(401).json({ success: false, message: 'Student details could not be verified.' });
+        const { data: tests, error } = await supabase.from('tests').select('code,data,is_published').eq('is_published', true).order('created_at', { ascending: false }).limit(100);
+        if (error) throw error;
+        let found = null;
+        for (const test of tests || []) {
+            const row = (test.data?.students || []).find(s => String(s.studentEmail || '').toLowerCase() === email);
+            if (row) { found = { name: test.data?.name || test.code, passScore: test.data?.passScore || 40, result: row }; break; }
+        }
+        if (!found) return res.status(404).json({ success: false, message: 'No published result was found for this student.' });
+        return res.json({ success: true, student: { name: student.name, email: student.email, trade: student.metadata?.trade || '' }, test: found.name, passScore: found.passScore, result: found.result });
+    } catch (error) {
+        console.error('Result lookup failed:', error.message);
+        return res.status(500).json({ success: false, message: 'Unable to load results right now.' });
+    }
+});
+
 // 4. Update test progress (Student)
-app.post('/api/tests/:code/progress', async (req, res) => {
+app.post('/api/tests/:code/progress', requireExamClient, requireStudent, async (req, res) => {
     try {
         const code = sanitizeCode(req.params.code);
         if (!code) return res.status(400).end();
 
-        let { studentName, answered, total } = req.body;
-        studentName = escapeHTML(studentName || 'Unknown').substring(0, 50);
+        let { studentName, answered, total, studentEmail } = req.body;
+        studentName = escapeHTML(req.student.name || studentName || 'Unknown').substring(0, 50);
+        studentEmail = String(studentEmail || req.student.email).trim().toLowerCase().slice(0, 120);
+        if (studentEmail !== req.student.email) return res.status(403).json({ success: false, message: 'Student identity mismatch.' });
         answered = Math.max(0, parseInt(answered) || 0);
         total = Math.max(1, parseInt(total) || 1);
 
-        const { data } = await supabase.from('tests').select('data').eq('code', code).single();
-
-        if (data && data.data) {
-            let testObj = data.data;
-            if (!testObj.liveStudents) testObj.liveStudents = {};
-
-            testObj.liveStudents[studentName] = {
-                answered,
-                total,
-                lastUpdated: new Date().toISOString()
-            };
-
-            await supabase.from('tests').update({ data: testObj }).eq('code', code);
-            res.json({ success: true });
-        } else {
-            res.status(404).json({ success: false, message: 'Test not found.' });
-        }
+        const entry = { studentName, studentEmail, answered, total, lastUpdated: new Date().toISOString() };
+        const { data: updated, error } = await supabase.rpc('upsert_test_live_progress', {
+            p_test_code: code,
+            p_email_key: studentEmail,
+            p_live_entry: entry
+        });
+        if (error) throw error;
+        if (!updated) return res.status(404).json({ success: false, message: 'Test not found or no longer active.' });
+        res.json({ success: true });
     } catch (e) {
         console.error('POST /api/tests/:code/progress error:', e.message);
         res.status(500).json({ success: false });
@@ -229,37 +432,88 @@ app.post('/api/tests/:code/progress', async (req, res) => {
 });
 
 // 5. Submit test results (Student)
-app.post('/api/tests/:code/submit', async (req, res) => {
+app.post('/api/tests/:code/submit', requireExamClient, requireStudent, async (req, res) => {
     try {
         const code = sanitizeCode(req.params.code);
         if (!code) return res.status(400).end();
 
-        let { studentName, studentEmail, score, total, detailedResults } = req.body;
+        let { studentName, studentEmail, answers } = req.body;
         studentName = escapeHTML(studentName || 'Unknown').substring(0, 50);
         // DO NOT escape email — it must match raw email stored in students table
-        studentEmail = String(studentEmail || '').substring(0, 100).trim();
-        score = Math.max(0, parseInt(score) || 0);
-        total = Math.max(1, parseInt(total) || 1);
+        studentEmail = String(studentEmail || '').substring(0, 100).trim().toLowerCase();
+        if (studentEmail && req.student.email !== studentEmail) return res.status(401).json({ success: false, message: 'Sign in again before submitting this exam.' });
+        studentEmail = req.student.email;
+        studentName = escapeHTML(req.student.name || studentName || 'Unknown').substring(0, 50);
+        if (!Array.isArray(answers) || answers.length === 0 || answers.length > 500) return res.status(400).json({ success: false, message: 'Invalid answer submission.' });
 
         const { data } = await supabase.from('tests').select('data').eq('code', code).single();
 
         if (data && data.data) {
             let testObj = data.data;
+            if (testObj.isActive === 'stopped' || testObj.isActive === 'archived' || testObj.isActive === false) return res.status(403).json({ success: false, message: 'This test is closed.' });
             if (!testObj.students) testObj.students = [];
             if (!testObj.liveStudents) testObj.liveStudents = {};
 
-            testObj.students.push({
+            const normalizedEmail = studentEmail.toLowerCase();
+            if (normalizedEmail && testObj.students.some(s => String(s.studentEmail || '').toLowerCase() === normalizedEmail)) {
+                return res.status(409).json({ success: false, message: 'A result has already been submitted for this account.' });
+            }
+            const storedQuestions = Array.isArray(testObj.questions) ? testObj.questions : [];
+            const dbIds = answers.map(a => String(a.questionId || '')).filter(id => /^[0-9a-f-]{36}$/i.test(id));
+            const dbRows = dbIds.length ? (await supabase.from('questions').select('id,question_text,option_a,option_b,option_c,option_d,correct_option').in('id', dbIds)).data || [] : [];
+            const dbById = new Map(dbRows.map(row => [row.id, row]));
+            let score = 0;
+            const detailedResults = [];
+            const seenQuestionIds = new Set();
+            for (const answer of answers) {
+                const questionId = String(answer.questionId || '');
+                if (!questionId || seenQuestionIds.has(questionId)) continue;
+                seenQuestionIds.add(questionId);
+                let question;
+                let correctText;
+                if (questionId.startsWith('legacy:')) {
+                    const index = Number(questionId.slice(7));
+                    question = storedQuestions[index];
+                    if (question && Array.isArray(question.o) && Number.isInteger(question.a)) correctText = question.o[question.a];
+                } else {
+                    const row = dbById.get(questionId);
+                    if (row) {
+                        question = { q: row.question_text, o: [row.option_a, row.option_b, row.option_c, row.option_d] };
+                        correctText = row[`option_${row.correct_option}`];
+                    }
+                }
+                if (!question || !Array.isArray(question.o) || typeof correctText !== 'string') continue;
+                // Never trust options supplied by the browser: a candidate could inject the
+                // correct choice into that array and manipulate the stored review data.
+                const shownOptions = question.o.map(value => String(value));
+                const selectedText = answer.answerText === null ? null : String(answer.answerText);
+                const correctAnswerIndex = shownOptions.indexOf(correctText);
+                const studentAnswerIndex = selectedText === null ? null : shownOptions.indexOf(selectedText);
+                if (selectedText !== null && selectedText === correctText) score++;
+                detailedResults.push({ questionText: String(question.q || '').slice(0, 2000), options: shownOptions.slice(0, 8), correctAnswerIndex, studentAnswerIndex });
+            }
+            if (detailedResults.length === 0) return res.status(400).json({ success: false, message: 'No valid answers matched this test.' });
+            const total = detailedResults.length;
+            const percentScored = Math.round((score / total) * 100);
+            const passed = percentScored >= (Number(testObj.passScore) || 40);
+            const submission = {
                 studentName,
                 studentEmail,
                 score,
                 total,
-                detailedResults: Array.isArray(detailedResults) ? detailedResults : [],
+                percentScored,
+                passed,
+                detailedResults,
                 submittedAt: new Date().toISOString()
+            };
+            const { data: saved, error: updateError } = await supabase.rpc('submit_test_result_atomic', {
+                p_test_code: code,
+                p_student_email: normalizedEmail,
+                p_payload: submission
             });
-            delete testObj.liveStudents[studentName];
-
-            await supabase.from('tests').update({ data: testObj }).eq('code', code);
-            res.json({ success: true, message: 'Results submitted successfully!' });
+            if (updateError) throw updateError;
+            if (!saved) return res.status(409).json({ success: false, message: 'A result has already been submitted for this account.' });
+            res.json({ success: true, score, total, percentScored, passed, detailedResults, message: 'Results submitted successfully!' });
         } else {
             res.status(404).json({ success: false, message: 'Test not found.' });
         }
@@ -270,22 +524,35 @@ app.post('/api/tests/:code/submit', async (req, res) => {
 });
 
 // 6. Register Trainee (Admin Only — Reg No + DOB, no email/password)
-app.post('/api/students/register', async (req, res) => {
+app.post('/api/students/register', requireAdmin, async (req, res) => {
     try {
-        let { name, regNo, dob, trade, session } = req.body;
+        let {
+            name,
+            regNo = req.body.registrationNumber ?? req.body.registration_number ?? req.body.roll_no,
+            dob = req.body.dateOfBirth ?? req.body.date_of_birth ?? req.body.birthDate,
+            trade,
+            session
+        } = req.body;
         name = escapeHTML(String(name || '')).trim().substring(0, 80);
         regNo = String(regNo || '').trim().toUpperCase().replace(/[^A-Z0-9\-\/_]/g, '').substring(0, 40);
-        dob = String(dob || '').trim().substring(0, 20); // YYYY-MM-DD
+        dob = String(dob || '').trim().substring(0, 20);
+        const localizedDate = dob.match(/^(\d{2})[-/.](\d{2})[-/.](\d{4})$/);
+        if (localizedDate) dob = `${localizedDate[3]}-${localizedDate[2]}-${localizedDate[1]}`;
         trade = String(trade || 'CSA').trim().substring(0, 50);
 
-        if (!name || !regNo || !dob) {
+        if (!name || !regNo || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) {
             return res.status(400).json({ success: false, message: 'Name, Registration Number, and Date of Birth are required.' });
+        }
+        const date = new Date(`${dob}T00:00:00Z`);
+        if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== dob) {
+            return res.status(400).json({ success: false, message: 'Enter a valid date of birth.' });
         }
 
         const key = regNo.toLowerCase();
 
         // Check duplicate Registration Number
-        const { data: existing } = await supabase.from('students').select('id').eq('email', key).maybeSingle();
+        const { data: existing, error: lookupError } = await req.adminDb.from('students').select('id').eq('email', key).maybeSingle();
+        if (lookupError) throw lookupError;
         if (existing) {
             return res.status(400).json({ success: false, message: `Registration Number "${regNo}" is already registered.` });
         }
@@ -293,23 +560,24 @@ app.post('/api/students/register', async (req, res) => {
         // Resolve session
         let assignedSession = session ? String(session).trim().substring(0, 50) : '';
         if (!assignedSession) {
-            const { data: activeSession } = await supabase
+            const { data: activeSession } = await req.adminDb
                 .from('sessions')
                 .select('name')
                 .eq('is_active', true)
                 .maybeSingle();
-            assignedSession = activeSession?.name || '2026-2027';
+            assignedSession = activeSession?.name || '2025-2026';
         }
 
+        const passwordHash = await hashPassword(dob);
         const newStudent = {
             name,
             email: key,          // stored uniquely for lookup & test attempt tracking
-            password: dob,       // DOB stored as YYYY-MM-DD for quick verification
+            password_hash: passwordHash,
             session: assignedSession,
-            metadata: { reg_no: regNo, dob, trade }
+            metadata: { reg_no: regNo, trade }
         };
 
-        const { data, error } = await supabase.from('students').insert([newStudent]).select().single();
+        const { data, error } = await req.adminDb.from('students').insert([newStudent]).select('id, name, email, session, metadata, created_at').single();
         if (error) return res.status(500).json({ success: false, message: error.message });
 
         res.json({ success: true, student: data, message: 'Trainee registered successfully!' });
@@ -319,8 +587,35 @@ app.post('/api/students/register', async (req, res) => {
     }
 });
 
+app.post('/api/students/profile', async (req, res) => {
+    const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    if (!token) return res.status(401).json({ success: false, message: 'Student sign-in required.' });
+    try {
+        const { data: authData, error: authError } = await authClient.auth.getUser(token);
+        const user = authData?.user;
+        if (authError || !user?.email) return res.status(401).json({ success: false, message: 'Invalid student session.' });
+        const name = String(req.body.name || user.user_metadata?.full_name || 'Trainee').trim().slice(0, 80);
+        const trade = String(req.body.trade || user.user_metadata?.trade || 'CSA').trim().slice(0, 50);
+        const sessionId = String(req.body.session_id || user.user_metadata?.session_id || '');
+        let sessionName = null;
+        if (sessionId) {
+            const { data: session } = await supabase.from('sessions').select('name').eq('id', sessionId).maybeSingle();
+            sessionName = session?.name || sessionId.slice(0, 50);
+        }
+        const { error } = await supabase.from('students').upsert({
+            auth_user_id: user.id, name, email: user.email.toLowerCase(), session: sessionName || '2025-2026',
+            metadata: { trade }
+        }, { onConflict: 'email' });
+        if (error) throw error;
+        return res.json({ success: true });
+    } catch (error) {
+        console.error('Student profile sync failed:', error.message);
+        return res.status(500).json({ success: false, message: 'Unable to save student profile.' });
+    }
+});
+
 // 7. Trainee Exam Entry (Reg No + DOB)
-app.post('/api/students/login', async (req, res) => {
+app.post('/api/students/login', requireExamClient, async (req, res) => {
     try {
         const regNo = String(req.body.regNo || req.body.email || '').trim().toUpperCase().replace(/[^A-Z0-9\-\/_]/g, '').substring(0, 40);
         const dob = String(req.body.dob || req.body.password || '').trim().substring(0, 20);
@@ -331,7 +626,7 @@ app.post('/api/students/login', async (req, res) => {
 
         const key = regNo.toLowerCase();
         const { data, error } = await supabase.from('students')
-            .select('id, name, email, password, session, metadata, created_at')
+            .select('id, name, email, password, password_hash, session, metadata, created_at')
             .eq('email', key)
             .maybeSingle();
 
@@ -339,19 +634,30 @@ app.post('/api/students/login', async (req, res) => {
             return res.status(401).json({ success: false, message: 'Registration Number not found. Please contact your Admin.' });
         }
 
-        const storedDob = (data.metadata && data.metadata.dob) || data.password || '';
-        if (storedDob !== dob) {
+        const storedPassword = data.password_hash || (data.metadata && data.metadata.dob) || data.password || '';
+        if (!await verifyPassword(dob, storedPassword)) {
             return res.status(401).json({ success: false, message: 'Date of Birth does not match this Registration Number.' });
         }
 
+        // Migrate legacy plaintext credentials after a successful login.
+        if (!data.password_hash) {
+            const passwordHash = await hashPassword(dob);
+            const metadata = { ...(data.metadata || {}) };
+            delete metadata.dob;
+            await supabase.from('students').update({ password_hash: passwordHash, password: null, metadata }).eq('id', data.id);
+        }
+
+        const accessToken = makeStudentToken(data);
+        if (!accessToken) return res.status(503).json({ success: false, message: 'Student sessions are not configured.' });
+
         res.json({
             success: true,
+            accessToken,
             student: {
                 id: data.id,
                 name: data.name,
                 regNo: (data.metadata && data.metadata.reg_no) || regNo,
                 email: data.email,
-                dob: storedDob,
                 trade: (data.metadata && data.metadata.trade) || 'CSA',
                 session: data.session
             }
@@ -363,23 +669,26 @@ app.post('/api/students/login', async (req, res) => {
 });
 
 // 8. Admin Get All Students
-app.get('/api/students', async (req, res) => {
+app.get('/api/students', requireAdmin, async (req, res) => {
     try {
-        const { data, error } = await supabase.from('students').select('*').order('created_at', { ascending: false });
-        if (error) return res.status(500).json([]);
+        const { data, error } = await req.adminDb.from('students').select('id, name, email, session, metadata, created_at').order('created_at', { ascending: false });
+        if (error) {
+            console.error('GET /api/students database error:', error.message);
+            return res.status(500).json({ success: false, message: 'Could not load trainees.' });
+        }
         res.json(data || []);
     } catch (e) {
         console.error('GET /api/students error:', e.message);
-        res.json([]);
+        res.status(500).json({ success: false, message: 'Could not load trainees.' });
     }
 });
 
 // 9. Admin Delete Student
-app.delete('/api/students/:id', async (req, res) => {
+app.delete('/api/students/:id', requireAdmin, async (req, res) => {
     try {
         const { id } = req.params;
         if (!id || id.length > 50) return res.status(400).json({ success: false });
-        const { error } = await supabase.from('students').delete().eq('id', id);
+        const { error } = await req.adminDb.from('students').delete().eq('id', id);
         if (error) return res.status(500).json({ success: false });
         res.json({ success: true });
     } catch (e) {
@@ -389,14 +698,16 @@ app.delete('/api/students/:id', async (req, res) => {
 });
 
 // 10. Student Test History & Analytics
-app.get('/api/students/:email/history', async (req, res) => {
+app.get('/api/students/:email/history', requireStudent, async (req, res) => {
     try {
         const email = decodeURIComponent(req.params.email).trim().toLowerCase();
-        const { data, error } = await supabase.from('tests').select('data');
+        if (req.student.email !== email) return res.status(403).json({ success: false, message: 'Cannot view another student history.' });
+        const { data, error } = await supabase.from('tests').select('data,is_published');
         if (error || !data) return res.json([]);
 
         let history = [];
         data.forEach(row => {
+            if (!row.is_published) return;
             const test = row.data;
             if (test && test.students) {
                 // Match both raw and potentially escaped emails
@@ -424,7 +735,7 @@ app.get('/api/students/:email/history', async (req, res) => {
 });
 
 // 11. Admin: Toggle Test Status
-app.post('/api/tests/:code/status', async (req, res) => {
+app.post('/api/tests/:code/status', requireAdmin, async (req, res) => {
     try {
         const code = sanitizeCode(req.params.code);
         if (!code) return res.status(400).json({ success: false });
@@ -434,7 +745,8 @@ app.post('/api/tests/:code/status', async (req, res) => {
         if (data && data.data) {
             let testObj = data.data;
             testObj.isActive = !!isActive;
-            await supabase.from('tests').update({ data: testObj }).eq('code', code);
+            const { error } = await req.adminDb.from('tests').update({ data: testObj }).eq('code', code);
+            if (error) throw error;
             res.json({ success: true });
         } else {
             res.status(404).json({ success: false });
@@ -446,11 +758,11 @@ app.post('/api/tests/:code/status', async (req, res) => {
 });
 
 // 12. Admin: Delete Test
-app.delete('/api/tests/:code', async (req, res) => {
+app.delete('/api/tests/:code', requireAdmin, async (req, res) => {
     try {
         const code = sanitizeCode(req.params.code);
         if (!code) return res.status(400).json({ success: false });
-        const { error } = await supabase.from('tests').delete().eq('code', code);
+        const { error } = await req.adminDb.from('tests').delete().eq('code', code);
         res.json({ success: !error });
     } catch (e) {
         console.error('DELETE /api/tests/:code error:', e.message);
@@ -461,11 +773,12 @@ app.delete('/api/tests/:code', async (req, res) => {
 // 13. Global Leaderboard (Accuracy-based: Average % across all tests)
 app.get('/api/leaderboard', async (req, res) => {
     try {
-        const { data, error } = await supabase.from('tests').select('data');
+        const { data, error } = await supabase.from('tests').select('data,is_published');
         if (error || !data) return res.json([]);
 
         let studentScores = {};
         data.forEach(row => {
+            if (!row.is_published) return;
             if (row.data && row.data.students) {
                 row.data.students.forEach(s => {
                     if (!s.studentEmail) return;
@@ -475,7 +788,6 @@ app.get('/api/leaderboard', async (req, res) => {
                     if (!studentScores[emailKey]) {
                         studentScores[emailKey] = {
                             name: s.studentName,
-                            email: emailKey,
                             totalScore: 0,
                             totalPossible: 0,
                             testsTaken: 0
@@ -490,7 +802,8 @@ app.get('/api/leaderboard', async (req, res) => {
 
         // Calculate average percentage for each student
         const leaderboard = Object.values(studentScores).map(s => ({
-            ...s,
+            name: s.name || 'Trainee',
+            testsTaken: s.testsTaken,
             avgPercent: s.totalPossible > 0 ? Math.round((s.totalScore / s.totalPossible) * 100) : 0
         }));
 
@@ -508,7 +821,7 @@ app.get('/api/leaderboard', async (req, res) => {
 });
 
 // 14. OCR: AI-Powered Question Structuring (Gemini API)
-app.post('/api/ocr/process', async (req, res) => {
+app.post('/api/ocr/process', expensiveLimiter, async (req, res) => {
     try {
         const { rawText } = req.body;
         if (!rawText || rawText.trim().length < 20) {
@@ -618,9 +931,9 @@ Return the JSON array now:`;
 // === PERMANENT QUESTION BANK API ===
 
 // Get all stored questions (optional ?topic= filter)
-app.get('/api/questions', async (req, res) => {
+app.get('/api/questions', requireAdmin, async (req, res) => {
     try {
-        let query = supabase.from('questions').select('*').order('created_at', { ascending: false });
+        let query = req.adminDb.from('questions').select('*').order('created_at', { ascending: false });
         if (req.query.topic) {
             query = query.eq('topic', String(req.query.topic).trim());
         }
@@ -636,7 +949,7 @@ app.get('/api/questions', async (req, res) => {
 });
 
 // Extract MCQ questions from uploaded PDF/DOCX/Image/TXT using free Python extractor
-app.post('/api/questions/extract', async (req, res) => {
+app.post('/api/questions/extract', expensiveLimiter, requireAdmin, async (req, res) => {
     let tmpPath = null;
     try {
         const { fileName, fileBase64, topic, lang } = req.body;
@@ -702,7 +1015,7 @@ app.post('/api/questions/extract', async (req, res) => {
 });
 
 // Bulk save questions permanently into Supabase
-app.post('/api/questions/bulk', async (req, res) => {
+app.post('/api/questions/bulk', requireAdmin, async (req, res) => {
     try {
         const { questions } = req.body;
         if (!Array.isArray(questions) || questions.length === 0) {
@@ -731,7 +1044,8 @@ app.post('/api/questions/bulk', async (req, res) => {
 
         // Deduplicate against existing database questions AND within this batch
         const normalizeQ = (text) => String(text || '').toLowerCase().replace(/\s+/g, ' ').trim();
-        const { data: existingRows } = await supabase.from('questions').select('question_text');
+        const { data: existingRows, error: existingError } = await req.adminDb.from('questions').select('question_text');
+        if (existingError) throw existingError;
         const seen = new Set((existingRows || []).map(r => normalizeQ(r.question_text)));
 
         const uniqueRows = [];
@@ -756,7 +1070,7 @@ app.post('/api/questions/bulk', async (req, res) => {
             });
         }
 
-        const { data, error } = await supabase.from('questions').insert(uniqueRows).select();
+        const { data, error } = await req.adminDb.from('questions').insert(uniqueRows).select();
         if (error) {
             return res.status(500).json({ success: false, message: 'Database error: ' + error.message });
         }
@@ -774,9 +1088,9 @@ app.post('/api/questions/bulk', async (req, res) => {
 });
 
 // Delete a stored question by ID
-app.delete('/api/questions/:id', async (req, res) => {
+app.delete('/api/questions/:id', requireAdmin, async (req, res) => {
     try {
-        const { error } = await supabase.from('questions').delete().eq('id', req.params.id);
+        const { error } = await req.adminDb.from('questions').delete().eq('id', req.params.id);
         if (error) {
             return res.status(500).json({ success: false, message: 'Database error: ' + error.message });
         }
@@ -784,6 +1098,46 @@ app.delete('/api/questions/:id', async (req, res) => {
     } catch (e) {
         console.error('DELETE /api/questions/:id error:', e.message);
         res.status(500).json({ success: false, message: 'Server error.' });
+    }
+});
+
+app.post('/api/send-notification', requireAdmin, async (req, res) => {
+    const rawCreds = process.env.FIREBASE_SERVICE_ACCOUNT;
+    if (!rawCreds) return res.status(503).json({ success: false, message: 'Push notifications are not configured.' });
+    let credentials;
+    try { credentials = JSON.parse(rawCreds); }
+    catch (_) { return res.status(500).json({ success: false, message: 'Push notification credentials are invalid.' }); }
+
+    const title = String(req.body.title || '').trim().slice(0, 120);
+    const message = String(req.body.message || '').trim().slice(0, 2000);
+    const tokens = [...new Set((Array.isArray(req.body.fcm_tokens) ? req.body.fcm_tokens : []).filter(t => typeof t === 'string' && t.length >= 20 && t.length <= 4096))].slice(0, 500);
+    if (!title || !message || tokens.length === 0) return res.status(400).json({ success: false, message: 'A title, message, and valid device token are required.' });
+    try {
+        const auth = new GoogleAuth({ credentials, scopes: ['https://www.googleapis.com/auth/firebase.messaging'] });
+        const client = await auth.getClient();
+        const { token } = await client.getAccessToken();
+        let successCount = 0;
+        let failureCount = 0;
+        for (const deviceToken of tokens) {
+            const response = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(credentials.project_id)}/messages:send`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({
+                    message: {
+                        token: deviceToken,
+                        notification: { title, body: message },
+                        android: { notification: { sound: 'default', priority: 'high' } },
+                        apns: { payload: { aps: { sound: 'default' } } }
+                    }
+                })
+            });
+            if (response.ok) successCount++;
+            else failureCount++;
+        }
+        return res.json({ success: true, successCount, failureCount });
+    } catch (error) {
+        console.error('Push notification failed:', error.message);
+        return res.status(502).json({ success: false, message: 'Push delivery failed.' });
     }
 });
 
@@ -821,7 +1175,7 @@ setInterval(async () => {
     } catch (err) {
         console.error('[Auto-Archive] Error:', err.message);
     }
-}, 60 * 1000);
+}, 60 * 1000).unref();
 
 if (process.env.NODE_ENV !== 'production') {
     server.listen(PORT, () => {

@@ -20,52 +20,9 @@ let timeRemaining = 0;
 let liveTestTimer = null;
 let isSubmitting = false;
 let offlineBuffer = false;
-let violationCount = 0;
-let strikeTimer = null;
 let currentTestEndTime = 0;
 
-// === 1. KIOSK VISIBILITY/FOCUS DETECTOR ===
-// MAX_VIOLATIONS = 3 warnings allowed. On 4th violation, instant auto-submit.
-const MAX_VIOLATIONS = 3;
-
-function handleVisibilityLoss() {
-    if (isSubmitting || !testData) return;
-    if (strikeTimer) return; // Prevent overlapping rapid blurs from stacking
-
-    violationCount++;
-    debouncedReportLiveProgress(); // Sync violation count to Supabase
-
-    if (violationCount > MAX_VIOLATIONS) {
-        // 4th+ violation: terminate immediately, no warning
-        showCustomModal("Exam Terminated", "You have exceeded the maximum allowed violations. Your exam is being submitted automatically.", false);
-        setTimeout(() => submitQuiz(true), 1500);
-    } else {
-        // 1st, 2nd, 3rd violation: show warning, no timer, student must acknowledge
-        const remaining = MAX_VIOLATIONS - violationCount;
-        const warningMsg = remaining > 0
-            ? `Warning ${violationCount} of ${MAX_VIOLATIONS}: Do NOT leave the exam window. You have ${remaining} warning(s) left before auto-submit.`
-            : `Final Warning! This is your last chance. One more violation will immediately submit your exam.`;
-
-        strikeTimer = true; // Block further triggers until acknowledged
-        showCustomModal(
-            `⚠️ Security Alert — Warning ${violationCount}/${MAX_VIOLATIONS}`,
-            warningMsg,
-            false,
-            () => {
-                strikeTimer = null; // Allow future detections after acknowledgement
-            }
-        );
-    }
-}
-
-document.addEventListener('visibilitychange', () => {
-    if (document.hidden) handleVisibilityLoss();
-});
-window.addEventListener('blur', () => {
-    handleVisibilityLoss();
-});
-
-// === 3. MOBILE WEBVIEW ANTI-BACK-SWIPE ===
+// === 1. MOBILE WEBVIEW ANTI-BACK-SWIPE ===
 history.pushState(null, null, location.href);
 window.onpopstate = function () {
     history.pushState(null, null, location.href);
@@ -80,7 +37,6 @@ function saveExamState() {
         visitedQuestions: Array.from(visitedQuestions),
         markedQuestions: Array.from(markedQuestions),
         testEndTime: currentTestEndTime,
-        violationCount
     };
     localStorage.setItem(`exam_state_${testData.code}`, JSON.stringify(state));
 }
@@ -197,13 +153,14 @@ function initLiveTest() {
         visitedQuestions = new Set(state.visitedQuestions || []);
         markedQuestions = new Set(state.markedQuestions || []);
         currentTestEndTime = state.testEndTime;
-        violationCount = state.violationCount || 0;
         
         timeRemaining = Math.max(0, Math.round((currentTestEndTime - Date.now()) / 1000));
         console.log('[Live Engine] Hydrated state from LocalStorage.');
     } else {
         // FRESH START
-        if (testData.isRandomMix) {
+        if (Array.isArray(testData.questions)) {
+            currentQuiz = [...testData.questions];
+        } else if (testData.isRandomMix) {
             let allPool = QUESTIONS_DATA.flatMap(tObj => tObj.questions);
             currentQuiz = shuffleArray(allPool).slice(0, testData.randomTotal || 50);
         } else {
@@ -223,6 +180,11 @@ function initLiveTest() {
             }
             shuffleArray(currentQuiz);
         }
+
+        if (currentQuiz.length === 0) {
+            showCustomModal('Exam Unavailable', 'The administrator has not attached a usable question set to this assessment. Please contact them.', false, () => window.location.replace('student-dashboard.html'));
+            return;
+        }
         
         // ANTI-CHEAT: Randomize Option Order for each student
         currentQuiz = currentQuiz.map(orig => {
@@ -232,7 +194,8 @@ function initLiveTest() {
             
             q.o = opts.map(o => o.text);
             if (q.o_hi) q.o_hi = opts.map(o => o.hiText);
-            q.a = opts.findIndex(o => o.idx === orig.a);
+            if (Number.isInteger(orig.a)) q.a = opts.findIndex(o => o.idx === orig.a);
+            else delete q.a;
             return q;
         });
         
@@ -259,36 +222,37 @@ function initLiveTest() {
         }
     }, 1000);
 
-    // Supabase Realtime Listener
-    if (window.studentRealtimeSub) supabaseClient.removeChannel(window.studentRealtimeSub);
-    window.studentRealtimeSub = supabaseClient.channel(`student_test_${testData.code}`)
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tests', filter: `code=eq.${testData.code}` }, payload => {
-            const data = payload.new.data;
-            if (data.isActive === 'hold') {
-                document.getElementById('quiz-screen').style.opacity = '0.5';
-                document.getElementById('quiz-screen').style.pointerEvents = 'none';
-                if (!document.getElementById('hold-alert-msg')) {
-                    const msg = document.createElement('div');
-                    msg.id = 'hold-alert-msg';
-                    msg.innerHTML = '<h2 style="color:var(--red); text-align:center; margin-top:20px;">TEST PAUSED BY ADMIN</h2>';
-                    document.getElementById('quiz-screen').prepend(msg);
-                }
-            } else if (data.isActive === 'active') {
-                document.getElementById('quiz-screen').style.opacity = '1';
-                document.getElementById('quiz-screen').style.pointerEvents = 'auto';
-                const msg = document.getElementById('hold-alert-msg');
-                if (msg) msg.remove();
-            } else if (data.isActive === 'stopped' || data.isActive === false) {
-                showCustomModal("Test Closed", "Test was closed by admin. Submitting your current progress...", false, () => submitQuiz(true));
+    // Poll a narrow status response rather than subscribing to a row containing every result.
+    if (window.studentStatusTimer) clearInterval(window.studentStatusTimer);
+    window.studentStatusTimer = setInterval(async () => {
+        try {
+            const email = student ? student.email : '';
+            const response = await fetch(`/api/tests/${encodeURIComponent(testData.code)}/status`, {
+                headers: { Authorization: `Bearer ${student?.accessToken || ''}` }
+            });
+            if (!response.ok) return;
+            const state = await response.json();
+            if (state.forceClosed || !state.isActive) {
+                clearInterval(window.studentStatusTimer);
+                showCustomModal(state.forceClosed ? 'Force Closed' : 'Test Closed', 'The test has been closed by the administrator. Submitting your progress...', false, () => submitQuiz(true));
                 setTimeout(() => submitQuiz(true), 2000);
+                return;
             }
-            
-            const emailKey = student ? student.email : studentName;
-            if (data.forceClosedStudents && data.forceClosedStudents.includes(emailKey)) {
-                showCustomModal("Force Closed", "Admin has force closed your session.", false, () => submitQuiz(true));
-                setTimeout(() => submitQuiz(true), 2000);
+            const screen = document.getElementById('quiz-screen');
+            if (screen) {
+                screen.style.opacity = state.isOnHold ? '0.5' : '1';
+                screen.style.pointerEvents = state.isOnHold ? 'none' : 'auto';
+                let notice = document.getElementById('hold-alert-msg');
+                if (state.isOnHold && !notice) {
+                    notice = document.createElement('div');
+                    notice.id = 'hold-alert-msg';
+                    notice.textContent = 'TEST PAUSED BY ADMIN';
+                    notice.style.cssText = 'color:var(--red);text-align:center;margin-top:20px;font-weight:bold';
+                    screen.prepend(notice);
+                } else if (!state.isOnHold && notice) notice.remove();
             }
-        }).subscribe();
+        } catch (_) { /* Keep the exam usable through brief network interruptions. */ }
+    }, 10000);
     renderQuestion();
     
     // Add student to live tracking immediately
@@ -509,18 +473,16 @@ const debouncedReportLiveProgress = debounce(async () => {
     }
     
     const answered = Object.keys(userAnswers).length;
-    const emailKey = student ? student.email : studentName;
     try {
-        const { error } = await supabaseClient.rpc('upsert_live_progress', {
-            p_test_code: testData.code,
-            p_email_key: emailKey,
-            p_student_name: studentName,
-            p_student_email: student ? student.email : '',
-            p_answered: answered,
-            p_total: currentQuiz.length
+        const response = await fetch(`/api/tests/${encodeURIComponent(testData.code)}/progress`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(student?.accessToken ? { Authorization: `Bearer ${student.accessToken}` } : {})
+            },
+            body: JSON.stringify({ studentName, studentEmail: student?.email || '', answered, total: currentQuiz.length })
         });
-        
-        if (error) throw error;
+        if (!response.ok) throw new Error('Live progress request failed');
         offlineBuffer = false;
     } catch(e) { 
         console.error('Live progress sync failed:', e); 
@@ -567,32 +529,24 @@ async function submitQuiz(force = false) {
     isSubmitting = true;
     
     if (liveTestTimer) clearInterval(liveTestTimer);
-    if (window.studentRealtimeSub) supabaseClient.removeChannel(window.studentRealtimeSub);
+    if (window.studentStatusTimer) clearInterval(window.studentStatusTimer);
     document.getElementById('submit-btn').textContent = 'Submitting...';
     document.getElementById('submit-btn').disabled = true;
     
     score = 0;
     const attempted = Object.keys(userAnswers).length;
     currentQuiz.forEach((q, idx) => {
-        if (userAnswers[idx] === q.a) score++;
+        if (Number.isInteger(q.a) && userAnswers[idx] === q.a) score++;
     });
 
     if (testData) {
-        const detailed = currentQuiz.map((q, idx) => ({
-            questionText: q.q, options: q.o, correctAnswerIndex: q.a, studentAnswerIndex: userAnswers[idx] !== undefined ? userAnswers[idx] : null
-        }));
-        
-        // FIX BUG-011: Add 'passed' field so admin results page pass % calculates correctly
-        const passScore = testData.passScore || 40;
-        const percentScored = currentQuiz.length > 0 ? Math.round((score / currentQuiz.length) * 100) : 0;
-        const isPassed = percentScored >= passScore;
         const payload = {
             studentName, studentEmail: student ? student.email : '',
-            score, total: currentQuiz.length,
-            passed: isPassed,
-            percentScored,
-            submittedAt: new Date().toISOString(),
-            detailedResults: detailed
+            answers: currentQuiz.map((q, idx) => ({
+                questionId: q.qid,
+                options: q.o,
+                answerText: userAnswers[idx] !== undefined ? q.o[userAnswers[idx]] : null
+            }))
         };
         
         let retries = 3;
@@ -601,40 +555,22 @@ async function submitQuiz(force = false) {
             try {
                 if (!navigator.onLine) throw new Error('Offline');
                 
-                // FIXED: Try atomic RPC to prevent JSON race conditions
-                const { error: updateErr } = await supabaseClient.rpc('submit_test_result', {
-                    p_test_code: testData.code,
-                    p_payload: payload,
-                    p_email_key: student ? student.email : studentName
+                const response = await fetch(`/api/tests/${encodeURIComponent(testData.code)}/submit`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(student?.accessToken ? { Authorization: `Bearer ${student.accessToken}` } : {})
+                    },
+                    body: JSON.stringify(payload)
                 });
-                
-                if (updateErr) {
-                    console.warn("RPC failed. Falling back to JSONB data update.", updateErr.message);
-                    
-                    // Fallback: tests.data is a JSONB column with a 'students' array inside
-                    const { data: currentTest, error: fetchErr } = await supabaseClient
-                        .from('tests')
-                        .select('data')
-                        .eq('code', testData.code)
-                        .single();
-                        
-                    if (fetchErr) throw fetchErr;
-                    
-                    const existingData = currentTest.data || {};
-                    let students = Array.isArray(existingData.students) ? existingData.students : [];
-                    
-                    // Remove duplicate entry for this student if any
-                    const emailKey = student ? student.email : studentName;
-                    students = students.filter(s => s.studentEmail !== emailKey && s.studentName !== emailKey);
-                    students.push(payload);
-                    
-                    const { error: fallbackUpdateErr } = await supabaseClient
-                        .from('tests')
-                        .update({ data: { ...existingData, students } })
-                        .eq('code', testData.code);
-                        
-                    if (fallbackUpdateErr) throw fallbackUpdateErr;
-                }
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.message || 'Submission failed');
+                score = result.score;
+                payload.score = result.score;
+                payload.total = result.total;
+                payload.passed = result.passed;
+                payload.percentScored = result.percentScored;
+                payload.detailedResults = result.detailedResults;
                 
                 success = true;
             } catch(e) { 
@@ -686,40 +622,15 @@ async function submitQuiz(force = false) {
         studentName: studentName || (student ? (student.full_name || student.name) : 'N/A'),
         studentEmail: student ? student.email : 'N/A'
     }));
-    // --- Gamification: Update Streak ---
-    if (student && student.email) {
-        try {
-            const { data: sData, error: sErr } = await supabaseClient.from('students').select('current_streak, last_activity_date').eq('email', student.email).single();
-            if (!sErr && sData) {
-                const todayStr = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
-                let newStreak = sData.current_streak || 0;
-                
-                if (sData.last_activity_date === todayStr) {
-                    // Case B: Already practiced today, unchanged.
-                } else if (sData.last_activity_date) {
-                    const lastDate = new Date(sData.last_activity_date);
-                    const todayDate = new Date(todayStr);
-                    const diffTime = Math.abs(todayDate - lastDate);
-                    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                    
-                    if (diffDays === 1) {
-                        newStreak += 1;
-                    } else {
-                        newStreak = 1; // Missed a day
-                    }
-                } else {
-                    newStreak = 1; // First time
-                }
-                
-                if (sData.last_activity_date !== todayStr) {
-                    await supabaseClient.from('students').update({
-                        current_streak: newStreak,
-                        last_activity_date: todayStr
-                    }).eq('email', student.email);
-                }
-            }
-        } catch(e) {
-            console.error("Failed to update streak:", e);
+    // Streak is local until it can be updated through an authenticated student API.
+    if (student?.email) {
+        const today = new Date().toISOString().slice(0, 10);
+        const saved = JSON.parse(localStorage.getItem('qnaPracticeStreak') || '{}');
+        if (saved.date !== today) {
+            const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+            saved.count = saved.date === yesterday ? (saved.count || 0) + 1 : 1;
+            saved.date = today;
+            localStorage.setItem('qnaPracticeStreak', JSON.stringify(saved));
         }
     }
 
@@ -742,7 +653,7 @@ if (document.readyState === 'loading') {
     initQuiz();
 }
 
-// NOTE: Primary anti-cheat system is at top of file (handleVisibilityLoss / MAX_VIOLATIONS).
+// Exam timing, authorization, answer validation and submission are enforced by the server.
 // Duplicate system removed to prevent double-firing on every tab/window switch.
 
 document.addEventListener('contextmenu', e => { if (testData) e.preventDefault(); });

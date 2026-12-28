@@ -241,7 +241,7 @@
                     reader.readAsDataURL(file);
                 });
 
-                const res = await fetch('/api/questions/extract', {
+                const res = await adminFetch('/api/questions/extract', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ fileName: file.name, fileBase64, topic, lang })
@@ -297,7 +297,7 @@
             btn.disabled = true;
             btn.textContent = 'Saving...';
             try {
-                const res = await fetch('/api/questions/bulk', {
+                const res = await adminFetch('/api/questions/bulk', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ questions: _extractedQuestions })
@@ -335,7 +335,7 @@
                     correct_option: document.getElementById('mq-correct').value,
                     source_type: 'manual'
                 }];
-                const res = await fetch('/api/questions/bulk', {
+                const res = await adminFetch('/api/questions/bulk', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ questions: payload })
@@ -360,7 +360,7 @@
         async function loadStoredQuestions() {
             const list = document.getElementById('stored-questions-list');
             try {
-                const res = await fetch('/api/questions');
+                const res = await adminFetch('/api/questions');
                 const data = await res.json();
                 _storedQuestions = data.questions || [];
                 filterStoredQuestions();
@@ -408,7 +408,7 @@
         async function deleteStoredQuestion(id) {
             if (!confirm('Delete this question from the permanent bank?')) return;
             try {
-                const res = await fetch(`/api/questions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+                const res = await adminFetch(`/api/questions/${encodeURIComponent(id)}`, { method: 'DELETE' });
                 const data = await res.json();
                 if (!res.ok || !data.success) {
                     showCustomAlert('Failed to delete question.', 'error');
